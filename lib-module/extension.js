@@ -14,10 +14,13 @@ function json(value) {
     return value === undefined ? failure('NO_VALUE') : success(JSON.stringify(value));
 }
 export class DataObserverExtension {
-    constructor(scratch, api) {
+    constructor(scratch, provider) {
         this.scratch = scratch;
-        this.api = api;
+        this.provider = provider;
         this.errors = new WeakMap();
+    }
+    get api() {
+        return typeof this.provider === 'function' ? this.provider() : this.provider;
     }
     get japanese() { return this.scratch.translate.language?.split('-')[0] === 'ja'; }
     getInfo() {
@@ -50,7 +53,8 @@ export class DataObserverExtension {
     lastError(_, util) { return this.errors.get(util.thread) ?? ''; }
     run(args, util, action, fallback = '') {
         const scope = scopeFor(util.target, String(args.NAME ?? ''));
-        const result = this.api ? action(this.api, scope) : failure('UNAVAILABLE');
+        const api = this.api;
+        const result = api ? action(api, scope) : failure('UNAVAILABLE');
         if (result.ok) {
             this.errors.delete(util.thread);
             return result.value;
