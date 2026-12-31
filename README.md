@@ -8,6 +8,8 @@ Observe structured data operations, count changes and inspect their history.
 
 When the host supplies a thread execution port, each change starts its own matching hat script, even while the previous handler is waiting. On hosts with only `startHats`, the VM may skip a busy hat. When scripts can be enumerated, missed starts count as undelivered. The fallback skips ambiguous case-insensitive matches to avoid delivering to the wrong hat.
 
+> **Where it works:** Add it from the extension library of Plus Editor, which also adds Structured Data and the other extensions it needs. Stock TurboWarp has no service port to connect extensions, so nothing can be observed there even with both loaded: `Data Observer API connected?` is false and `last observation error` returns `UNAVAILABLE`.
+
 For the standalone bundle, add Structured Data to the same project and authorize both extensions to run unsandboxed. Start observing A, then parse `[1]` into A with Structured Data to record one write. The observer looks up the provider through Extension Loader’s v1 service port on demand. The standalone bundle refuses registration without unsandboxed permission. Operations report `UNAVAILABLE` without a provider. It releases subscriptions when it detects a provider change or is disposed.
 
 ## Example
