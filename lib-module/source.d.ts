@@ -5,10 +5,24 @@ export type Target = {
     sprite?: {
         clones: readonly Target[];
     };
+    blocks?: {
+        getScripts(): readonly string[];
+        getBlock(id: string): {
+            opcode: string;
+            fields?: {
+                NAME?: {
+                    value: unknown;
+                };
+            };
+        } | undefined;
+    };
 };
 export type Runtime = {
     targets: readonly Target[];
     getEditingTarget?(): Target | undefined;
+    getThreadExecutionPort?(): {
+        startScript(id: string, target: Target): object;
+    } | undefined;
     startHats?(opcode: string, matchFields: {
         NAME: string;
     }, target: Target): readonly object[];

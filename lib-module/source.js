@@ -54,7 +54,19 @@ export function createScratchObserver(engine, runtime, structured, limits) {
             const target = find(change);
             if (!target)
                 return;
-            const threads = runtime.startHats?.(extensionConfig.id + '_whenChanged', { NAME: change.name }, target) ?? [];
+            const opcode = extensionConfig.id + '_whenChanged';
+            const engine = runtime.getThreadExecutionPort?.();
+            if (engine && target.blocks) {
+                // startHats skips an already running script, even for two changes in the same batch.
+                for (const id of target.blocks.getScripts()) {
+                    const block = target.blocks.getBlock(id);
+                    if (block?.opcode === opcode && block.fields?.NAME?.value === change.name) {
+                        contexts.set(engine.startScript(id, target), change);
+                    }
+                }
+                return;
+            }
+            const threads = runtime.startHats?.(opcode, { NAME: change.name }, target) ?? [];
             for (const thread of threads)
                 contexts.set(thread, change);
         }

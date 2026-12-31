@@ -3,10 +3,19 @@ import {failure, type Change, type DataObserver, type Emitter, type Limits, type
 import {extensionConfig} from './config.js';
 import {createObserver} from './sessions.js';
 
-export type Target = {id: string; isOriginal?: boolean; sprite?: {clones: readonly Target[]}};
+export type Target = {
+  id: string;
+  isOriginal?: boolean;
+  sprite?: {clones: readonly Target[]};
+  blocks?: {
+    getScripts(): readonly string[];
+    getBlock(id: string): {opcode: string; fields?: {NAME?: {value: unknown}}} | undefined;
+  };
+};
 export type Runtime = {
   targets: readonly Target[];
   getEditingTarget?(): Target | undefined;
+  getThreadExecutionPort?(): {startScript(id: string, target: Target): object} | undefined;
   startHats?(opcode: string, matchFields: {NAME: string}, target: Target): readonly object[];
   on(event: string, listener: (target?: Target) => void): unknown;
   off?(event: string, listener: (target?: Target) => void): unknown;
@@ -75,7 +84,19 @@ export function createScratchObserver(engine: TraceEngine, runtime: Runtime, str
     changed(change) {
       const target = find(change);
       if (!target) return;
-      const threads = runtime.startHats?.(extensionConfig.id + '_whenChanged', {NAME: change.name}, target) ?? [];
+      const opcode = extensionConfig.id + '_whenChanged';
+      const engine = runtime.getThreadExecutionPort?.();
+      if (engine && target.blocks) {
+        // startHats skips an already running script, even for two changes in the same batch.
+        for (const id of target.blocks.getScripts()) {
+          const block = target.blocks.getBlock(id);
+          if (block?.opcode === opcode && block.fields?.NAME?.value === change.name) {
+            contexts.set(engine.startScript(id, target), change);
+          }
+        }
+        return;
+      }
+      const threads = runtime.startHats?.(opcode, {NAME: change.name}, target) ?? [];
       for (const thread of threads) contexts.set(thread, change);
     }
   }, limits);

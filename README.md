@@ -6,6 +6,8 @@ English | [日本語](README.ja.md)
 
 Observe structured data operations, count changes and inspect their history.
 
+When the host supplies a thread execution port, each change starts its own matching hat script, even while the previous handler is waiting. On hosts with only `startHats`, the VM may skip a busy hat.
+
 ## Example
 
 Start observing A with history, then set A to `[3,2,1]` with Structured Data. Record a comparison for each pair in bubble sort and call its swap block once per exchange. Without early exit the result has **3 comparisons and 3 swaps**. Starting with `[1,2,3]` gives **3 comparisons and 0 swaps**. Stop the observation to inspect the totals. Clear removes the record.

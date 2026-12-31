@@ -245,3 +245,30 @@ it('uses the installed event and function ports with the clone that authored the
   expect(api.stats(instance)).toMatchObject({code: 'NOT_FOUND'});
   api.dispose();
 });
+
+it('starts an independent matching hat per change even while a previous script is waiting', () => {
+  const target = {
+    id: scope.targetId,
+    blocks: {
+      getScripts: () => ['A', 'a', 'other'],
+      getBlock: (id: string) => ({
+        opcode: id === 'other' ? 'event_whenflagclicked' : 'kubohiroyadataobserver_whenChanged',
+        fields: {NAME: {value: id === 'a' ? id : 'A'}}
+      })
+    }
+  };
+  const startScript = vi.fn(() => ({}));
+  const runtime = Object.assign(new EventEmitter(), {targets: [target], startHats: vi.fn(),
+    getThreadExecutionPort: () => ({startScript})});
+  let sink: Sink;
+  const api = createScratchObserver(trace, runtime, {observe(_, __, s) { sink = s; return () => {}; }});
+  unwrap(api.start(scope));
+  for (const value of [1, 2]) {
+    sink!.emit({...header, op: 'write'}, () => ({afterRevision: String(value), diff: {value}}));
+  }
+  runtime.emit('BEFORE_EXECUTE');
+  expect(startScript.mock.calls).toEqual([['A', target], ['A', target]]);
+  expect(startScript.mock.results.map(r => api.changeFor?.(r.value)?.after)).toEqual([1, 2]);
+  expect(runtime.startHats).not.toHaveBeenCalled();
+  api.dispose();
+});
