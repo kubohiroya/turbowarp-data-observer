@@ -87,7 +87,7 @@ export function changes(scope: Scope, source: ObservationSource, maxPending: num
     const batch = queue.splice(0);
     for (const entry of batch) {
       if (!active) break;
-      try { source.changed?.(structuredClone(entry.change)); } catch { stats.undelivered++; }
+      try { source.changed?.(structuredClone(entry.change), () => { stats.undelivered++; }); } catch { stats.undelivered++; }
       for (const fn of entry.callbacks) {
         if (!listeners.has(fn)) continue;
         try { fn(structuredClone(entry.change)); } catch { stats.undelivered++; }

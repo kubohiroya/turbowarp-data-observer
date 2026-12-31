@@ -140,26 +140,117 @@ describe('observer', () => {
   });
 });
 
+function project() {
+  const target = {id: scope.targetId};
+  const runtime = Object.assign(new EventEmitter(), {targets: [target]});
+  const scratch = {
+    vm: {runtime}, extensions: {unsandboxed: true, register: vi.fn()},
+    BlockType: {COMMAND: 'command', REPORTER: 'reporter', BOOLEAN: 'Boolean', HAT: 'hat', LOOP: 'loop'},
+    ArgumentType: {STRING: 'string', NUMBER: 'number', BOOLEAN: 'Boolean'},
+    Cast: {toString: String, toNumber: Number, toBoolean: Boolean},
+    translate: (text: string | {default: string}) => typeof text === 'string' ? text : text.default
+  };
+  const data = structuredData(scratch);
+  const util = {thread: {}, target, stackFrame: {}, startBranch: vi.fn()};
+  const api = createScratchObserver(trace, runtime, data);
+  return {data, target, util, api, runtime};
+}
+
 describe('real project operations', () => {
-  it.each([[[3, 2, 1], 3], [[1, 2, 3], 0]] as const)('counts bubble sort swaps for %j', async (initial, swaps) => {
-    const target = {id: scope.targetId};
-    const runtime = Object.assign(new EventEmitter(), {targets: [target]});
-    const scratch = {
-      vm: {runtime}, extensions: {unsandboxed: true, register: vi.fn()},
-      BlockType: {COMMAND: 'command', REPORTER: 'reporter', BOOLEAN: 'Boolean', HAT: 'hat', LOOP: 'loop'},
-      ArgumentType: {STRING: 'string', NUMBER: 'number', BOOLEAN: 'Boolean'},
-      Cast: {toString: String, toNumber: Number, toBoolean: Boolean},
-      translate: (text: string | {default: string}) => typeof text === 'string' ? text : text.default
+  it('keeps the adapter across project loads and releases it only on explicit disposal', async () => {
+    const {api, data, util, runtime} = project();
+    for (const value of [1, 2]) {
+      runtime.emit('RUNTIME_DISPOSED');
+      runtime.emit('PROJECT_LOADED');
+      expect(api.stats(scope)).toEqual({ok: false, code: 'NOT_FOUND'});
+      unwrap(api.start(scope));
+      data.parseJson({NAME: 'A', TEXT: String(value)}, util);
+      expect(unwrap(api.stats(scope)).counts.write).toBe(1);
+      expect(runtime.listenerCount('BEFORE_EXECUTE')).toBe(1);
+    }
+    api.dispose();
+    expect(runtime.listenerCount('BEFORE_EXECUTE')).toBe(0);
+    expect(api.start(scope)).toEqual({ok: false, code: 'UNAVAILABLE'});
+    await data.dispose();
+  });
+
+  it('separates deletion and recreation, defers receiver writes and drops pending work on restart', async () => {
+    const {api, data, util, runtime} = project();
+    const write = (n: number) => data.parseJson({NAME: 'A', TEXT: String(n)}, util);
+    write(1);
+    unwrap(api.start(scope, 'history'));
+    const received: Change[] = [];
+    api.onChange(scope, change => {
+      received.push(change);
+      if (change.after === 2) write(3);
+    });
+    data.deleteStructuredData({NAME: 'A'}, util);
+    write(2);
+    runtime.emit('BEFORE_EXECUTE');
+    expect(received.map(({before, after}) => [before, after])).toEqual([[1, undefined], [undefined, 2]]);
+    runtime.emit('BEFORE_EXECUTE');
+    expect(received[2]).toMatchObject({before: 2, after: 3});
+    expect(unwrap(api.stats(scope)).counts).toMatchObject({delete: 1, write: 2});
+    write(4);
+    runtime.emit('PROJECT_START');
+    unwrap(api.start(scope));
+    runtime.emit('BEFORE_EXECUTE');
+    expect(received).toHaveLength(3);
+    expect(unwrap(api.stats(scope)).counts.write).toBe(0);
+    api.dispose();
+    await data.dispose();
+  });
+
+  it('preserves binary search results and original failures with and without observation', async () => {
+    const {api, data, util} = project();
+    data.parseJson({NAME: 'A', TEXT: '[1,3,5,7,9]'}, util);
+    const search = (needle: number, observing: boolean) => {
+      let low = 0, high = 4;
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2);
+        const value = Number(data.getJsonAtPath({NAME: 'A', PATH: '$[' + mid + ']'}, util));
+        if (observing) unwrap(api.compare(scope));
+        if (value === needle) return mid;
+        if (value < needle) low = mid + 1;
+        else high = mid - 1;
+      }
+      return -1;
     };
-    const data = structuredData(scratch);
-    const util = {thread: {}, target, stackFrame: {}, startBranch: vi.fn()};
-    const api = createScratchObserver(trace, runtime, data);
+    const failedRead = () => {
+      try { data.getJsonAtPath({NAME: 'A', PATH: '$[9]'}, util); }
+      catch (error) {
+        if (error instanceof Error && 'code' in error) return {message: error.message, code: error.code};
+        throw error;
+      }
+      throw Error('Expected an out-of-bounds failure');
+    };
+    const run = (observing: boolean) => ({
+      hit: search(9, observing), miss: search(0, observing), error: failedRead()
+    });
+    const baseline = run(false);
+    expect(baseline).toMatchObject({hit: 4, miss: -1});
+    for (const mode of ['counts', 'history'] as const) {
+      unwrap(api.start(scope, mode));
+      expect(run(true)).toEqual(baseline);
+      const stats = unwrap(api.stats(scope));
+      expect(stats.counts).toMatchObject({read: 5, compare: 5, failed: 1, write: 0, swap: 0});
+      if (mode === 'counts') expect(stats.retained).toBe(0);
+      else expect(unwrap(api.frame(scope, stats.retained)).event.error?.code).toEqual(baseline.error.code);
+      unwrap(api.stop(scope));
+    }
+    expect(data.getJsonAtPath({NAME: 'A', PATH: '$'}, util)).toBe('[1,3,5,7,9]');
+    api.dispose();
+    await data.dispose();
+  });
+
+  it.each([[[3, 2, 1], 3], [[1, 2, 3], 0]] as const)('counts bubble sort swaps for %j', async (initial, swaps) => {
+    const {data, target, util, api} = project();
     const panel = new trace.TraceSession('panel');
     const panelEvent = vi.fn();
     panel.subscribe(scope, panelEvent);
     const disconnect = data.observe(target, scope, panel);
-    unwrap(api.start(scope));
     data.parseJson({NAME: 'A', TEXT: JSON.stringify(initial)}, util);
+    unwrap(api.start(scope));
     const rows = [...initial];
     for (let end = rows.length - 1; end > 0; end--) {
       for (let i = 0; i < end; i++) {
@@ -169,7 +260,7 @@ describe('real project operations', () => {
         [rows[i], rows[i+1]] = [rows[i+1]!, rows[i]!];
       }
     }
-    expect(unwrap(api.stats(scope)).counts).toMatchObject({compare: 3, swap: swaps, read: 0, write: 1});
+    expect(unwrap(api.stats(scope)).counts).toMatchObject({compare: 3, swap: swaps, read: 0, write: 0});
     unwrap(api.stop(scope));
     const before = panelEvent.mock.calls.length;
     expect(JSON.parse(data.getJsonAtPath({NAME: 'A', PATH: '$'}, util))).toEqual([1, 2, 3]);
@@ -338,5 +429,41 @@ it('recovers an unobserved data/v1 revision at the next read without a false mut
   runtime.emit('BEFORE_EXECUTE');
   expect(changed).toHaveBeenCalledTimes(1);
   expect(changed.mock.calls[0]![0]).not.toHaveProperty('before');
+  api.dispose();
+});
+
+it('isolates failed scripts and accounts for busy or ambiguous fallback hats', () => {
+  const scripts = ['A', 'A'];
+  const target = {id: scope.targetId, blocks: {
+    getScripts: () => Object.keys(scripts),
+    getBlock: (id: string) => ({opcode: 'kubohiroyadataobserver_whenChanged',
+      fields: {NAME: {value: scripts[Number(id)]}}})
+  }};
+  const thread = {};
+  const startScript = vi.fn((id: string) => {
+    if (id === '0') throw Error('Removed script');
+    return thread;
+  });
+  let port: {startScript: typeof startScript} | undefined = {startScript};
+  const runtime = Object.assign(new EventEmitter(), {targets: [target], startHats: vi.fn(() => [{}]),
+    getThreadExecutionPort: () => port});
+  let sink: Sink;
+  const api = createScratchObserver(trace, runtime, {observe(_, __, s) { sink = s; return () => {}; }});
+  unwrap(api.start(scope));
+  const emit = (value: number) => {
+    sink.emit({...header, op: 'write'}, () => ({afterRevision: String(value), diff: {value}}));
+    runtime.emit('BEFORE_EXECUTE');
+  };
+  emit(1);
+  expect(api.changeFor?.(thread)?.after).toBe(1);
+  expect(unwrap(api.notificationStats(scope)).undelivered).toBe(1);
+  port = undefined;
+  emit(2);
+  expect(unwrap(api.notificationStats(scope)).undelivered).toBe(2);
+  scripts.push('a');
+  emit(3);
+  expect(runtime.startHats).toHaveBeenCalledOnce();
+  expect(unwrap(api.notificationStats(scope)).undelivered).toBe(4);
+  expect(unwrap(api.stats(scope)).counts.write).toBe(3);
   api.dispose();
 });

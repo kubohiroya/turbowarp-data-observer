@@ -96,7 +96,7 @@ export function changes(scope, source, maxPending, maxBytes) {
             if (!active)
                 break;
             try {
-                source.changed?.(structuredClone(entry.change));
+                source.changed?.(structuredClone(entry.change), () => { stats.undelivered++; });
             }
             catch {
                 stats.undelivered++;

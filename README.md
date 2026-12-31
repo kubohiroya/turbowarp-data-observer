@@ -6,9 +6,11 @@ English | [日本語](README.ja.md)
 
 Observe structured data operations, count changes and inspect their history.
 
-When the host supplies a thread execution port, each change starts its own matching hat script, even while the previous handler is waiting. On hosts with only `startHats`, the VM may skip a busy hat.
+When the host supplies a thread execution port, each change starts its own matching hat script, even while the previous handler is waiting. On hosts with only `startHats`, the VM may skip a busy hat. When scripts can be enumerated, missed starts count as undelivered. The fallback skips ambiguous case-insensitive matches to avoid delivering to the wrong hat.
 
 ## Example
+
+Binary search for 9 and then 0 in `[1,3,5,7,9]`. Record one comparison per midpoint read. The two searches total 5 reads, 5 comparisons and 0 writes.
 
 Start observing A with history, then set A to `[3,2,1]` with Structured Data. Record a comparison for each pair in bubble sort and call its swap block once per exchange. Without early exit the result has **3 comparisons and 3 swaps**. Starting with `[1,2,3]` gives **3 comparisons and 0 swaps**. Stop the observation to inspect the totals. Clear removes the record.
 
@@ -30,7 +32,9 @@ pnpm check
 
 ## Host integration
 
-Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.18.3 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available. The standalone sandbox needs a provider and reports `UNAVAILABLE` without one.
+Loading a project also fires `RUNTIME_DISPOSED`, which resets observations and keeps the adapter available. Call `api.dispose()` when the host disconnects it.
+
+Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.19.0 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available. The standalone sandbox needs a provider and reports `UNAVAILABLE` without one.
 
 Structured Data 0.19.0's `data/v1` port supports direct reads and writes. Direct writes bypass `observe` and generate no operation counts or notifications. On the next observed read, a revision gap triggers a fresh snapshot via `data/v1.read`. A subsequent write omits the previous value if its revision was missed. Named Functions 0.29.1 predicates use `resolve` and `call`. When available, `callResult` receives the abort signal directly. Unbinding discards late results and stops the predicate's own thread on supported VMs.
 
