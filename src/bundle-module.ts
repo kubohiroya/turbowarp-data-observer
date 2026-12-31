@@ -17,3 +17,5 @@ export const bundleModuleMetadata: ExtensionModuleMetadata = Object.freeze({
 export function createExtension(scratch: ScratchApi, api?: Observer): DataObserverExtension {
   return new DataObserverExtension(scratch, api);
 }
+export {createObserver} from './sessions.js';
+export {createScratchObserver, scopeFor, type Runtime, type Target, type StructuredSource} from './source.js';

@@ -1,0 +1,138 @@
+import { invoke } from './function-call.js';
+import { failure } from './api.js';
+import { extensionConfig } from './config.js';
+import { createObserver } from './sessions.js';
+const dataKey = Symbol.for('@kubohiroya/turbowarp-structured-data/data/v1');
+const registryKey = Symbol.for('@kubohiroya/turbowarp-named-data/registry');
+const eventsKey = Symbol.for('@kubohiroya/turbowarp-events/events/v1');
+export function scopeFor(target, name) {
+    return target.isOriginal === false
+        ? { targetId: target.sprite?.clones[0]?.id ?? '', cloneId: target.id, name: name.trim() }
+        : { targetId: target.id, name: name.trim() };
+}
+/** Use an independent trace per name. The host owns the provider and the editor panel. */
+export function createScratchObserver(engine, runtime, structured, limits) {
+    const scheduled = new Set();
+    let contexts = new WeakMap();
+    function find(scope) {
+        const target = runtime.targets.find(t => t.id === (scope.cloneId ?? scope.targetId));
+        if (!target)
+            return;
+        const actual = scopeFor(target, scope.name);
+        if (actual.targetId === scope.targetId && actual.cloneId === scope.cloneId)
+            return target;
+    }
+    function candidates(target) {
+        const registry = Reflect.get(runtime, registryKey);
+        return (registry?.listObservationCandidates?.('target', { target }) ??
+            structured.listObservationCandidates?.(target) ?? []).filter(c => c.reference.namespace === 'structured' &&
+            c.reference.kind === 'structured' && c.reference.scope === 'target');
+    }
+    const api = createObserver(engine, {
+        observe(scope, sink) {
+            const target = find(scope);
+            if (!target)
+                return;
+            const known = candidates(target).find(c => c.reference.name === scope.name);
+            if (known && !known.observable)
+                return;
+            // data/v1 writes bypass observe(). On the next read, recover the new revision as a snapshot.
+            let revision;
+            return structured.observe(target, scope, {
+                hasSubscribers: name => sink.hasSubscribers(name),
+                emit(header, detail) {
+                    if (!sink.hasSubscribers(header))
+                        return;
+                    const record = detail();
+                    const next = record.afterRevision;
+                    if (!record.error && next !== undefined && next !== revision && next === record.beforeRevision) {
+                        const port = Reflect.get(runtime, dataKey);
+                        if (port?.read) {
+                            try {
+                                const value = structuredClone(port.read(target, scope.name));
+                                sink.emit({ ...header, op: 'snapshot', path: '$' }, () => ({ afterRevision: next, diff: { value } }));
+                            }
+                            catch {
+                                // Preserve the observed operation and retry on the next read.
+                                sink.emit(header, () => record);
+                                return;
+                            }
+                        }
+                    }
+                    if (!record.error)
+                        revision = next;
+                    sink.emit(header, () => record);
+                }
+            });
+        },
+        schedule(fn) { scheduled.add(fn); },
+        events(scope) {
+            const target = find(scope);
+            const port = Reflect.get(runtime, eventsKey);
+            return target && port?.forTarget(target);
+        },
+        async evaluate(scope, fn, change, signal) {
+            const target = find(scope);
+            if (!target)
+                return failure('UNAVAILABLE');
+            const result = await invoke(runtime, fn, [change], target.id, signal);
+            return find(scope) === target ? result : failure('CANCELLED');
+        },
+        changed(change) {
+            const target = find(change);
+            if (!target)
+                return;
+            const opcode = extensionConfig.id + '_whenChanged';
+            const engine = runtime.getThreadExecutionPort?.();
+            if (engine && target.blocks) {
+                // startHats skips an already running script, even for two changes in the same batch.
+                for (const id of target.blocks.getScripts()) {
+                    const block = target.blocks.getBlock(id);
+                    if (block?.opcode === opcode && block.fields?.NAME?.value === change.name) {
+                        contexts.set(engine.startScript(id, target), change);
+                    }
+                }
+                return;
+            }
+            const threads = runtime.startHats?.(opcode, { NAME: change.name }, target) ?? [];
+            for (const thread of threads)
+                contexts.set(thread, change);
+        }
+    }, limits);
+    function reset() {
+        scheduled.clear();
+        contexts = new WeakMap();
+        api.reset();
+    }
+    function step() {
+        const batch = [...scheduled];
+        scheduled.clear();
+        for (const fn of batch)
+            fn();
+    }
+    function remove(target) { if (target)
+        api.removeTarget(target.id); }
+    const handlers = [
+        ['PROJECT_STOP_ALL', reset], ['PROJECT_START', reset], ['PROJECT_LOADED', reset],
+        ['BEFORE_EXECUTE', step], ['targetWasRemoved', remove], ['RUNTIME_DISPOSED', dispose]
+    ];
+    for (const [event, fn] of handlers)
+        runtime.on(event, fn);
+    function dispose() {
+        for (const [event, fn] of handlers)
+            (runtime.off ?? runtime.removeListener)?.call(runtime, event, fn);
+        reset();
+        api.dispose();
+    }
+    return {
+        ...api, reset, dispose,
+        changeFor(thread) {
+            const change = contexts.get(thread);
+            return change && structuredClone(change);
+        },
+        names() {
+            const target = runtime.getEditingTarget?.();
+            return target ? candidates(target).filter(c => c.observable).map(c => c.reference.name) : [];
+        }
+    };
+}

@@ -3,10 +3,208 @@
   "id": "kubohiroyadataobserver",
   "blocks": [
     {
+      "opcode": "active",
+      "blockType": "BOOLEAN",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "bind",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "EVENT",
+          "type": "STRING"
+        },
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "bindIf",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "EVENT",
+          "type": "STRING"
+        },
+        {
+          "id": "FN",
+          "type": "STRING"
+        },
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "change",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "CHANGE",
+          "type": "STRING",
+          "menu": "changeFields"
+        }
+      ]
+    },
+    {
+      "opcode": "clear",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "compare",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "count",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING"
+        },
+        {
+          "id": "OP",
+          "type": "STRING",
+          "menu": "operations"
+        }
+      ]
+    },
+    {
+      "opcode": "frame",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FIELD",
+          "type": "STRING",
+          "menu": "frameFields"
+        },
+        {
+          "id": "INDEX",
+          "type": "NUMBER"
+        },
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
       "opcode": "hasProvider",
       "blockType": "BOOLEAN",
       "arguments": []
+    },
+    {
+      "opcode": "lastError",
+      "blockType": "REPORTER",
+      "arguments": []
+    },
+    {
+      "opcode": "start",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "MODE",
+          "type": "STRING",
+          "menu": "modes"
+        },
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "stats",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING"
+        },
+        {
+          "id": "STAT",
+          "type": "STRING",
+          "menu": "statistics"
+        }
+      ]
+    },
+    {
+      "opcode": "stop",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "unbind",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "whenChanged",
+      "blockType": "EVENT",
+      "arguments": [
+        {
+          "id": "NAME",
+          "type": "STRING",
+          "menu": "names"
+        }
+      ]
     }
   ],
-  "menus": []
+  "menus": [
+    {
+      "id": "changeFields",
+      "acceptReporters": false
+    },
+    {
+      "id": "frameFields",
+      "acceptReporters": false
+    },
+    {
+      "id": "modes",
+      "acceptReporters": false
+    },
+    {
+      "id": "names",
+      "acceptReporters": false
+    },
+    {
+      "id": "operations",
+      "acceptReporters": false
+    },
+    {
+      "id": "statistics",
+      "acceptReporters": false
+    }
+  ]
 }

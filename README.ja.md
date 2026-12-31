@@ -4,11 +4,19 @@
 
 [English](README.md) | 日本語
 
-構造化データの操作を観察し、回数や履歴の取得と変更通知を扱います。 [#431](https://github.com/kubohiroya/turbowarp-plus-packages/issues/431) の開発用の初期構成です。機能本体は今後実装します。
+構造化データの操作を観察し、回数や履歴の取得と変更通知を扱います。
 
-## 現在の動作
+スレッド実行ポートのあるホストでは変更ごとに独立して受信スクリプトを開始します。先の処理が待機中でも次の変更を受信できます。`startHats` のみを提供するホストでは実行中の同じハットが省略される場合があります。
 
-「データ観察 API に接続している」は、ホストからこのインスタンスに API の提供元が渡されたかを調べます。単体の `dist/turbowarp-data-observer.js` を読み込むと、このブロックが1個登録され、照会結果は偽になります。通信やバックグラウンド処理は開始しません。開発用 ID `kubohiroyadataobserver` と opcode `hasProvider` は暫定です。
+## 使い方
+
+「A の観察を履歴付きで開始する」を実行し、Structured Data で A を `[3,2,1]` に設定します。バブルソートで比較ごとに「A の比較を1回記録する」を実行し、交換ごとに交換ブロックを1回使います。途中で打ち切らない場合、**比較3回・交換3回**、開始時が `[1,2,3]` なら**比較3回・交換0回**になります。観察の終了後も集計結果を読めます。記録を消すと結果も失われます。
+
+- 原本の ID、クローンの ID、データ名で観察を分離します。データ作成前から観察できます。開始前にある値は初期値として履歴に加え、書き込み回数は増やしません。失敗時は失敗回数だけを増やします。
+- 回数のみのモードでは履歴を保持しません。履歴付きでは最古を1番とし、既定で1件の観察につき1,000フレーム・2 MiB、VM の観察全体で履歴予約16 MiB・32セッションを上限にします。JSON の null は文字列 `null`、削除後は空文字と `NO_VALUE` を返します。エラーはスレッドごとに保持します。
+- 変更確定後、次の VM ステップで通し番号、操作、パス、変更前後の版と取得可能な値の写しを渡します。通知は既定で1セッション64件・2 MiB まで保留します。未配信数、条件エラー数、履歴破棄数は個別に確認できます。`createScratchObserver` の第4引数で上限を調整できます。
+- 「データ A が変わったとき」と `onChange` は任意のイベント通知から独立して動きます。条件付き通知では Named Functions の条件関数に変更内容を渡し、真の場合だけ選んだイベントに通知します。同一の登録は重複させません。解除時は待機中の条件判定も中断します。
+- 全停止、次の緑の旗、作品切替で観察と記録を破棄します。必要な結果は全停止の前に変数へ退避してください。履歴は作品に自動保存しません。
 
 ## ビルドと検証
 
@@ -22,15 +30,23 @@ pnpm check
 
 ## ホストへの接続例
 
-ビルド後のローカルパッケージまたは `/bundle-module` を参照します。インポート時にブロックは登録されません。[Observer の契約案](src/api.ts) に沿った実装をホスト側から渡し、その寿命もホスト側で管理します。
+同じ VM に接続済みの Structured Data インスタンスを渡します。Algorithm Trace 0.2.0、Structured Data 0.18.3、Named Data 0.10.1 と結合検証しています。公開 API の `observe` から専用の `TraceSession` に操作を渡し、Named Data の候補が利用できれば参照します。提供元のない単体版で操作すると `UNAVAILABLE` を返します。
+
+Structured Data 0.19.0 の `data/v1` で直接書き込んだ操作は `observe` を通らず、回数や変更通知に含まれません。次の観測対象の読み取りで版が飛んでいれば `data/v1.read` で最新の値を取得し、履歴にスナップショットを追加します。次の操作が書き込みで直前の版が不明なら変更前の値を省略します。条件判定には Named Functions 0.29.1 の `resolve` と `call` を使います。`callResult` があれば中断シグナルを直接渡します。解除時は遅れて届く結果を破棄し、VM が対応していれば条件判定のスレッドを終了します。
 
 ```ts
-import {createExtension, type Observer, type ScratchApi} from '@kubohiroya/turbowarp-data-observer';
+import * as trace from '@kubohiroya/turbowarp-algorithm-trace';
+import {createExtension, createScratchObserver, type Runtime, type ScratchApi,
+  type StructuredSource} from '@kubohiroya/turbowarp-data-observer';
 
-export function register(scratch: ScratchApi, api: Observer) {
+export function register(scratch: ScratchApi, runtime: Runtime, data: StructuredSource) {
+  const api = createScratchObserver(trace, runtime, data);
   scratch.extensions.register(createExtension(scratch, api));
+  return () => api.dispose();
 }
 ```
+
+独自ホストには [接続口](src/api.ts) に沿って `createObserver(trace, source, limits)` を使えます。VM では Events の `events/v1` と Named Functions の `function-calls/v1` を利用時に取得します。開発 ID と opcode は暫定で、観測とハットの並行実行は VM コンパイラー有効・無効で確認しました。配布作品との互換性は今後検証します。切り戻し時は観察を破棄して固定版を戻します。
 
 ## 関連 Issue
 

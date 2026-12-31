@@ -4,11 +4,19 @@
 
 English | [日本語](README.ja.md)
 
-Observe structured data operations, count changes and inspect their history. This is the development scaffold for [#431](https://github.com/kubohiroya/turbowarp-plus-packages/issues/431). The feature runtime is still planned.
+Observe structured data operations, count changes and inspect their history.
 
-## Current behavior
+When the host supplies a thread execution port, each change starts its own matching hat script, even while the previous handler is waiting. On hosts with only `startHats`, the VM may skip a busy hat.
 
-The **Data Observer API connected?** block checks only whether the host supplied a provider. Loading `dist/turbowarp-data-observer.js` on its own registers one block and returns false when queried. It starts no background work or network connections. The development ID `kubohiroyadataobserver` and opcode `hasProvider` are provisional.
+## Example
+
+Start observing A with history, then set A to `[3,2,1]` with Structured Data. Record a comparison for each pair in bubble sort and call its swap block once per exchange. Without early exit the result has **3 comparisons and 3 swaps**. Starting with `[1,2,3]` gives **3 comparisons and 0 swaps**. Stop the observation to inspect the totals. Clear removes the record.
+
+- A scope includes the original target ID, optional clone ID, and exact data name. An observation can start before a binding exists. An existing initial value becomes a snapshot without incrementing write counts. Failed operations increment only the failure count.
+- Counts mode stores zero frames. History uses one-based indices from the oldest retained frame. The default budgets are 1,000 frames and 2 MiB per history, 16 MiB of reserved history per VM observer and 32 sessions. JSON null reports `null`; a deleted value reports an empty string and `NO_VALUE`. Error state is local to each thread.
+- A successful revision change queues a detached update for the next VM step. Changes have a sequence number, operation, path, revisions, and available before/after values. The notification queue is bounded (64 entries, 2 MiB by default per session). Inspect missed deliveries and condition errors separately from dropped history. A host can override limits via the fourth argument to `createScratchObserver`.
+- The **when A changes** hat and `onChange` work independently of optional event bindings. Use the conditional notification block to call a Named Functions predicate on the change, and send to the selected symbol only for true. Identical bindings are deduplicated. Unbinding cancels pending predicates.
+- All-stop, the next flag and project reload clear sessions. Copy wanted results to project variables before stopping. The observer never stores history in the project.
 
 ## Build and test
 
@@ -22,15 +30,23 @@ pnpm check
 
 ## Host integration
 
-After building, use the local package or its `/bundle-module` export. Importing it does not register blocks. The host supplies and owns the [draft Observer interface](src/api.ts) implementation.
+Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.18.3 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available. The standalone sandbox needs a provider and reports `UNAVAILABLE` without one.
+
+Structured Data 0.19.0's `data/v1` port supports direct reads and writes. Direct writes bypass `observe` and generate no operation counts or notifications. On the next observed read, a revision gap triggers a fresh snapshot via `data/v1.read`. A subsequent write omits the previous value if its revision was missed. Named Functions 0.29.1 predicates use `resolve` and `call`. When available, `callResult` receives the abort signal directly. Unbinding discards late results and stops the predicate's own thread on supported VMs.
 
 ```ts
-import {createExtension, type Observer, type ScratchApi} from '@kubohiroya/turbowarp-data-observer';
+import * as trace from '@kubohiroya/turbowarp-algorithm-trace';
+import {createExtension, createScratchObserver, type Runtime, type ScratchApi,
+  type StructuredSource} from '@kubohiroya/turbowarp-data-observer';
 
-export function register(scratch: ScratchApi, api: Observer) {
+export function register(scratch: ScratchApi, runtime: Runtime, data: StructuredSource) {
+  const api = createScratchObserver(trace, runtime, data);
   scratch.extensions.register(createExtension(scratch, api));
+  return () => api.dispose();
 }
 ```
+
+For a custom host use `createObserver(trace, source, limits)` with the [source contract](src/api.ts). The VM adapter discovers the optional Events `events/v1` and Named Functions `function-calls/v1` ports at runtime. The development ID and block opcodes are provisional. The observer and parallel hats were tested with the VM compiler both enabled and disabled. Packaged project compatibility is pending. Roll back by disposing the observer and restoring the earlier pinned version.
 
 ## Tracking
 
