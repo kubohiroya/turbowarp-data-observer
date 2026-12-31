@@ -32,6 +32,8 @@ pnpm check
 
 同じ VM に接続済みの Structured Data インスタンスを渡します。Algorithm Trace 0.2.0、Structured Data 0.18.3、Named Data 0.10.1 と結合検証しています。公開 API の `observe` から専用の `TraceSession` に操作を渡し、Named Data の候補が利用できれば参照します。提供元のない単体版で操作すると `UNAVAILABLE` を返します。
 
+Structured Data 0.19.0 の `data/v1` で直接書き込んだ操作は `observe` を通らず、回数や変更通知に含まれません。次の観測対象の読み取りで版が飛んでいれば `data/v1.read` で最新の値を取得し、履歴にスナップショットを追加します。次の操作が書き込みで直前の版が不明なら変更前の値を省略します。条件判定には Named Functions 0.29.1 の `resolve` と `call` を使います。`callResult` があれば中断シグナルを直接渡します。解除時は遅れて届く結果を破棄し、VM が対応していれば条件判定のスレッドを終了します。
+
 ```ts
 import * as trace from '@kubohiroya/turbowarp-algorithm-trace';
 import {createExtension, createScratchObserver, type Runtime, type ScratchApi,
@@ -44,7 +46,7 @@ export function register(scratch: ScratchApi, runtime: Runtime, data: Structured
 }
 ```
 
-独自ホストには [接続口](src/api.ts) に沿って `createObserver(trace, source, limits)` を使えます。VM では Events の `events/v1` と Named Functions の `function-calls/v1` を利用時に取得します。開発 ID と opcode は暫定で、配布作品とコンパイラーの互換性は今後検証します。切り戻し時は観察を破棄して固定版を戻します。
+独自ホストには [接続口](src/api.ts) に沿って `createObserver(trace, source, limits)` を使えます。VM では Events の `events/v1` と Named Functions の `function-calls/v1` を利用時に取得します。開発 ID と opcode は暫定で、観測とハットの並行実行は VM コンパイラー有効・無効で確認しました。配布作品との互換性は今後検証します。切り戻し時は観察を破棄して固定版を戻します。
 
 ## 関連 Issue
 

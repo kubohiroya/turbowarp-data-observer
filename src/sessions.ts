@@ -21,6 +21,7 @@ export function createObserver(engine: TraceEngine, source: ObservationSource, l
     const notifications = changes(scope, source, pending, pendingBytes);
     let lastSequence = 0;
     let current: unknown;
+    let revision: string | undefined;
     let detach: (() => void) | undefined;
     let active = true;
     const startTime = Date.now();
@@ -30,8 +31,12 @@ export function createObserver(engine: TraceEngine, source: ObservationSource, l
       const diff = event.diff as {value?: unknown; deleted?: boolean} | undefined;
       const mutation = !event.error && ['write', 'insert', 'swap', 'delete'].includes(event.op);
       const changed = mutation && event.beforeRevision !== event.afterRevision;
-      const before = current;
-      if (event.op === 'snapshot' || changed) current = diff?.deleted ? undefined : diff?.value;
+      // A direct write through data/v1 may have skipped the recorded revision.
+      const before = revision === event.beforeRevision ? current : undefined;
+      if (event.op === 'snapshot' || changed) {
+        current = diff?.deleted ? undefined : diff?.value;
+        revision = event.afterRevision;
+      }
       // Algorithm Trace expects a post-image even for an unchanged write.
       const record = mutation && !changed && !diff?.deleted
         ? {...event, diff: {...diff, value: current}} : event;

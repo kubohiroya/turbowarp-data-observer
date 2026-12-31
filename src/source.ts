@@ -1,4 +1,5 @@
-import {failure, type Change, type DataObserver, type Emitter, type Limits, type Result,
+import {invoke} from './function-call.js';
+import {failure, type Change, type DataObserver, type Emitter, type Limits,
   type Scope, type Sink, type TraceEngine} from './api.js';
 import {extensionConfig} from './config.js';
 import {createObserver} from './sessions.js';
@@ -14,6 +15,7 @@ export type Target = {
 };
 export type Runtime = {
   targets: readonly Target[];
+  _stopThread?(thread: object): void;
   getEditingTarget?(): Target | undefined;
   getThreadExecutionPort?(): {startScript(id: string, target: Target): object} | undefined;
   startHats?(opcode: string, matchFields: {NAME: string}, target: Target): readonly object[];
@@ -32,12 +34,9 @@ export interface StructuredSource {
 interface Registry {
   listObservationCandidates?(mode: 'target', context: {target: object}): readonly Candidate[];
 }
-interface Functions {
-  callResult(fn: unknown, args: unknown[], targetId: string, options: {signal: AbortSignal}): Promise<Result<unknown>>;
-}
+const dataKey = Symbol.for('@kubohiroya/turbowarp-structured-data/data/v1');
 const registryKey = Symbol.for('@kubohiroya/turbowarp-named-data/registry');
 const eventsKey = Symbol.for('@kubohiroya/turbowarp-events/events/v1');
-const functionsKey = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
 
 export function scopeFor(target: Target, name: string): Scope {
   return target.isOriginal === false
@@ -67,7 +66,31 @@ export function createScratchObserver(engine: TraceEngine, runtime: Runtime, str
       if (!target) return;
       const known = candidates(target).find(c => c.reference.name === scope.name);
       if (known && !known.observable) return;
-      return structured.observe(target, scope, sink);
+      // data/v1 writes bypass observe(). On the next read, recover the new revision as a snapshot.
+      let revision: string | undefined;
+      return structured.observe(target, scope, {
+        hasSubscribers: name => sink.hasSubscribers(name),
+        emit(header, detail) {
+          if (!sink.hasSubscribers(header)) return;
+          const record = detail();
+          const next = record.afterRevision;
+          if (!record.error && next !== undefined && next !== revision && next === record.beforeRevision) {
+            const port: {read(target: Target, name: string): unknown} | undefined = Reflect.get(runtime, dataKey);
+            if (port?.read) {
+              try {
+                const value = structuredClone(port.read(target, scope.name));
+                sink.emit({...header, op: 'snapshot', path: '$'}, () => ({afterRevision: next, diff: {value}}));
+              } catch {
+                // Preserve the observed operation and retry on the next read.
+                sink.emit(header, () => record);
+                return;
+              }
+            }
+          }
+          if (!record.error) revision = next;
+          sink.emit(header, () => record);
+        }
+      });
     },
     schedule(fn) { scheduled.add(fn); },
     events(scope) {
@@ -77,9 +100,9 @@ export function createScratchObserver(engine: TraceEngine, runtime: Runtime, str
     },
     async evaluate(scope, fn, change, signal) {
       const target = find(scope);
-      const calls: Functions | undefined = Reflect.get(runtime, functionsKey);
-      if (!target || !calls?.callResult) return failure('UNAVAILABLE');
-      return calls.callResult(fn, [change], target.id, {signal});
+      if (!target) return failure('UNAVAILABLE');
+      const result = await invoke(runtime, fn, [change], target.id, signal);
+      return find(scope) === target ? result : failure('CANCELLED');
     },
     changed(change) {
       const target = find(change);

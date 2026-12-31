@@ -1,9 +1,10 @@
+import { invoke } from './function-call.js';
 import { failure } from './api.js';
 import { extensionConfig } from './config.js';
 import { createObserver } from './sessions.js';
+const dataKey = Symbol.for('@kubohiroya/turbowarp-structured-data/data/v1');
 const registryKey = Symbol.for('@kubohiroya/turbowarp-named-data/registry');
 const eventsKey = Symbol.for('@kubohiroya/turbowarp-events/events/v1');
-const functionsKey = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
 export function scopeFor(target, name) {
     return target.isOriginal === false
         ? { targetId: target.sprite?.clones[0]?.id ?? '', cloneId: target.id, name: name.trim() }
@@ -35,7 +36,34 @@ export function createScratchObserver(engine, runtime, structured, limits) {
             const known = candidates(target).find(c => c.reference.name === scope.name);
             if (known && !known.observable)
                 return;
-            return structured.observe(target, scope, sink);
+            // data/v1 writes bypass observe(). On the next read, recover the new revision as a snapshot.
+            let revision;
+            return structured.observe(target, scope, {
+                hasSubscribers: name => sink.hasSubscribers(name),
+                emit(header, detail) {
+                    if (!sink.hasSubscribers(header))
+                        return;
+                    const record = detail();
+                    const next = record.afterRevision;
+                    if (!record.error && next !== undefined && next !== revision && next === record.beforeRevision) {
+                        const port = Reflect.get(runtime, dataKey);
+                        if (port?.read) {
+                            try {
+                                const value = structuredClone(port.read(target, scope.name));
+                                sink.emit({ ...header, op: 'snapshot', path: '$' }, () => ({ afterRevision: next, diff: { value } }));
+                            }
+                            catch {
+                                // Preserve the observed operation and retry on the next read.
+                                sink.emit(header, () => record);
+                                return;
+                            }
+                        }
+                    }
+                    if (!record.error)
+                        revision = next;
+                    sink.emit(header, () => record);
+                }
+            });
         },
         schedule(fn) { scheduled.add(fn); },
         events(scope) {
@@ -45,10 +73,10 @@ export function createScratchObserver(engine, runtime, structured, limits) {
         },
         async evaluate(scope, fn, change, signal) {
             const target = find(scope);
-            const calls = Reflect.get(runtime, functionsKey);
-            if (!target || !calls?.callResult)
+            if (!target)
                 return failure('UNAVAILABLE');
-            return calls.callResult(fn, [change], target.id, { signal });
+            const result = await invoke(runtime, fn, [change], target.id, signal);
+            return find(scope) === target ? result : failure('CANCELLED');
         },
         changed(change) {
             const target = find(change);

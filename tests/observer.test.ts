@@ -272,3 +272,71 @@ it('starts an independent matching hat per change even while a previous script i
   expect(runtime.startHats).not.toHaveBeenCalled();
   api.dispose();
 });
+
+it('uses public function calls for conditional events, aborts promptly and ignores stale predicates', async () => {
+  const target = {id: scope.targetId};
+  const thread = {};
+  const tryEmit = vi.fn(() => ({accepted: 1, unavailable: 0, full: 0}));
+  const emitter = {bind: () => ({ok: true, value: () => {}}), tryEmit};
+  let settle!: (value: boolean) => void;
+  const calls = {
+    resolve: (name: string) => name !== 'missing' ? {} : undefined,
+    call: vi.fn(async (name: string, args: Change[], id: string, options: {onThread(t: object): void}) => {
+      if (name === 'fail') throw Error('invalid');
+      if (name === 'wait') {
+        options.onThread(thread);
+        return new Promise<boolean>(resolve => { settle = resolve; });
+      }
+      return id === scope.targetId && args[0]!.after === 4;
+    })
+  };
+  const runtime = Object.assign(new EventEmitter(), {targets: [target], _stopThread: vi.fn(),
+    [Symbol.for('@kubohiroya/turbowarp-events/events/v1')]: {forTarget: () => emitter},
+    [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: calls});
+  let sink: Sink;
+  const api = createScratchObserver(trace, runtime, {observe(_, __, s) { sink = s; return () => {}; }});
+  unwrap(api.start(scope));
+  const emit = (n: number) => {
+    sink.emit({...header, op: 'write'}, () => ({afterRevision: String(n), diff: {value: n}}));
+    runtime.emit('BEFORE_EXECUTE');
+  };
+  const cancel = unwrap(api.bindChange(scope, 'E', 'wait'));
+  emit(1);
+  cancel();
+  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
+  for (const fn of ['missing', 'fail', 'accept']) unwrap(api.bindChange(scope, 'E', fn));
+  emit(2);
+  emit(4);
+  await tick();
+  expect(tryEmit).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({after: 4}));
+  expect(unwrap(api.notificationStats(scope)).conditionErrors).toBe(4);
+  settle(true);
+  await tick();
+  expect(tryEmit).toHaveBeenCalledTimes(1);
+  api.dispose();
+});
+
+it('recovers an unobserved data/v1 revision at the next read without a false mutation', () => {
+  const target = {id: scope.targetId};
+  const value = {n: 2};
+  const read = vi.fn(() => value);
+  const runtime = Object.assign(new EventEmitter(), {targets: [target],
+    [Symbol.for('@kubohiroya/turbowarp-structured-data/data/v1')]: {read}});
+  let sink: Sink;
+  const api = createScratchObserver(trace, runtime, {observe(_, __, s) { sink = s; return () => {}; }});
+  unwrap(api.start(scope, 'history'));
+  const changed = vi.fn();
+  api.onChange(scope, changed);
+  sink!.emit({...header, op: 'snapshot'}, () => ({afterRevision: '1', diff: {value: {n: 1}}}));
+  for (let i = 0; i < 2; i++) sink!.emit({...header, op: 'read'}, () => ({beforeRevision: '2', afterRevision: '2'}));
+  value.n = 99;
+  expect(read).toHaveBeenCalledExactlyOnceWith(target, 'A');
+  expect(unwrap(api.frame(scope, 2))).toMatchObject({event: {op: 'snapshot'}, value: {n: 2}});
+  expect(unwrap(api.frame(scope, 4))).toMatchObject({event: {op: 'read'}, value: {n: 2}});
+  expect(unwrap(api.stats(scope)).counts).toMatchObject({read: 2, write: 0});
+  sink!.emit({...header, op: 'write'}, () => ({beforeRevision: '3', afterRevision: '4', diff: {value: 4}}));
+  runtime.emit('BEFORE_EXECUTE');
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(changed.mock.calls[0]![0]).not.toHaveProperty('before');
+  api.dispose();
+});

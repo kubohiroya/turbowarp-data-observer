@@ -32,6 +32,8 @@ pnpm check
 
 Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.18.3 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available. The standalone sandbox needs a provider and reports `UNAVAILABLE` without one.
 
+Structured Data 0.19.0's `data/v1` port supports direct reads and writes. Direct writes bypass `observe` and generate no operation counts or notifications. On the next observed read, a revision gap triggers a fresh snapshot via `data/v1.read`. A subsequent write omits the previous value if its revision was missed. Named Functions 0.29.1 predicates use `resolve` and `call`. When available, `callResult` receives the abort signal directly. Unbinding discards late results and stops the predicate's own thread on supported VMs.
+
 ```ts
 import * as trace from '@kubohiroya/turbowarp-algorithm-trace';
 import {createExtension, createScratchObserver, type Runtime, type ScratchApi,
@@ -44,7 +46,7 @@ export function register(scratch: ScratchApi, runtime: Runtime, data: Structured
 }
 ```
 
-For a custom host use `createObserver(trace, source, limits)` with the [source contract](src/api.ts). The VM adapter discovers the optional Events `events/v1` and Named Functions `function-calls/v1` ports at runtime. The development ID and block opcodes are provisional. Packaged project and compiler compatibility still need verification. Roll back by disposing the observer and restoring the earlier pinned version.
+For a custom host use `createObserver(trace, source, limits)` with the [source contract](src/api.ts). The VM adapter discovers the optional Events `events/v1` and Named Functions `function-calls/v1` ports at runtime. The development ID and block opcodes are provisional. The observer and parallel hats were tested with the VM compiler both enabled and disabled. Packaged project compatibility is pending. Roll back by disposing the observer and restoring the earlier pinned version.
 
 ## Tracking
 
