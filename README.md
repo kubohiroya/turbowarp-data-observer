@@ -8,6 +8,8 @@ Observe structured data operations, count changes and inspect their history.
 
 When the host supplies a thread execution port, each change starts its own matching hat script, even while the previous handler is waiting. On hosts with only `startHats`, the VM may skip a busy hat. When scripts can be enumerated, missed starts count as undelivered. The fallback skips ambiguous case-insensitive matches to avoid delivering to the wrong hat.
 
+For the standalone bundle, add Structured Data to the same project and authorize both extensions to run unsandboxed. Start observing A, then parse `[1]` into A with Structured Data to record one write. The observer looks up the provider through Extension Loader’s v1 service port on demand. In a sandbox or without a provider, operations report `UNAVAILABLE`. It releases subscriptions when it detects a provider change or is disposed.
+
 ## Example
 
 Binary search for 9 and then 0 in `[1,3,5,7,9]`. Record one comparison per midpoint read. The two searches total 5 reads, 5 comparisons and 0 writes.
@@ -34,7 +36,7 @@ pnpm check
 
 Loading a project also fires `RUNTIME_DISPOSED`, which resets observations and keeps the adapter available. Call `api.dispose()` when the host disconnects it.
 
-Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.19.0 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available. The standalone sandbox needs a provider and reports `UNAVAILABLE` without one.
+Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.19.0 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available.
 
 Structured Data 0.19.0's `data/v1` port supports direct reads and writes. Direct writes bypass `observe` and generate no operation counts or notifications. On the next observed read, a revision gap triggers a fresh snapshot via `data/v1.read`. A subsequent write omits the previous value if its revision was missed. Named Functions 0.29.1 predicates use `resolve` and `call`. When available, `callResult` receives the abort signal directly. Unbinding discards late results and stops the predicate's own thread on supported VMs.
 
@@ -50,7 +52,7 @@ export function register(scratch: ScratchApi, runtime: Runtime, data: Structured
 }
 ```
 
-For a custom host use `createObserver(trace, source, limits)` with the [source contract](src/api.ts). The VM adapter discovers the optional Events `events/v1` and Named Functions `function-calls/v1` ports at runtime. The development ID and block opcodes are provisional. The observer and parallel hats were tested with the VM compiler both enabled and disabled. Packaged project compatibility is pending. Roll back by disposing the observer and restoring the earlier pinned version.
+For a custom host use `createObserver(trace, source, limits)` with the [source contract](src/api.ts). The VM adapter discovers the optional Events `events/v1` and Named Functions `function-calls/v1` ports at runtime. The development ID and block opcodes are provisional. The observer and parallel hats were tested with the VM compiler both enabled and disabled. Write and comparison counts were verified after SB3 reloads and in offline HTML with a local Plus Editor build. Roll back by disposing the observer and restoring the earlier pinned version.
 
 ## Tracking
 

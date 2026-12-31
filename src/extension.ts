@@ -21,7 +21,11 @@ function json(value: unknown) {
 
 export class DataObserverExtension implements TurboWarpExtension {
   private readonly errors = new WeakMap<object, string>();
-  constructor(private readonly scratch: ScratchApi, readonly api?: Provider) {}
+  constructor(private readonly scratch: ScratchApi, private readonly provider?: Provider | (() => Provider | undefined)) {}
+
+  get api(): Provider | undefined {
+    return typeof this.provider === 'function' ? this.provider() : this.provider;
+  }
 
   private get japanese() { return this.scratch.translate.language?.split('-')[0] === 'ja'; }
 
@@ -57,7 +61,8 @@ export class DataObserverExtension implements TurboWarpExtension {
 
   private run<T>(args: Args, util: Util, action: (api: Provider, scope: Scope) => Result<T>, fallback: false | '' = '') {
     const scope = scopeFor(util.target, String(args.NAME ?? ''));
-    const result = this.api ? action(this.api, scope) : failure('UNAVAILABLE');
+    const api = this.api;
+    const result = api ? action(api, scope) : failure('UNAVAILABLE');
     if (result.ok) {
       this.errors.delete(util.thread);
       return result.value;

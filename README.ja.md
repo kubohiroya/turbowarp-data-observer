@@ -8,6 +8,8 @@
 
 スレッド実行ポートのあるホストでは変更ごとに独立して受信スクリプトを開始します。先の処理が待機中でも次の変更を受信できます。`startHats` のみを提供するホストでは実行中の同じハットが省略される場合があります。対象のスクリプトを列挙できる場合、起動できなかった件数を未配信数に加えます。大文字と小文字だけが異なるハットを `startHats` が区別できない場合は誤配信を防ぐため起動しません。
 
+単体版では Structured Data も同じ作品に追加し、両方の非サンドボックス実行を許可します。たとえば A の観察開始後に Structured Data で JSON `[1]` を A に設定すると、書き込みを1回記録します。観察先は利用時に Extension Loader のサービス接続口（v1）で取得します。サンドボックス内や接続先がない場合は `UNAVAILABLE` を返します。提供元の交代を検出したときや拡張の破棄時には古い購読を解除します。
+
 ## 使い方
 
 `[1,3,5,7,9]` で 9 と 0 を順に二分探索し、中央の値を読むたびに比較を1回記録すると、読み取り5回・比較5回・書き込み0回です。
@@ -34,7 +36,7 @@ pnpm check
 
 `RUNTIME_DISPOSED` は作品の読込時にも発生するため、観察状態のみをリセットします。ホストが接続を外す際には `api.dispose()` を呼びます。
 
-同じ VM に接続済みの Structured Data インスタンスを渡します。Algorithm Trace 0.2.0、Structured Data 0.19.0、Named Data 0.10.1 と結合検証しています。公開 API の `observe` から専用の `TraceSession` に操作を渡し、Named Data の候補が利用できれば参照します。提供元のない単体版で操作すると `UNAVAILABLE` を返します。
+同じ VM に接続済みの Structured Data インスタンスを渡します。Algorithm Trace 0.2.0、Structured Data 0.19.0、Named Data 0.10.1 と結合検証しています。公開 API の `observe` から専用の `TraceSession` に操作を渡し、Named Data の候補が利用できれば参照します。
 
 Structured Data 0.19.0 の `data/v1` で直接書き込んだ操作は `observe` を通らず、回数や変更通知に含まれません。次の観測対象の読み取りで版が飛んでいれば `data/v1.read` で最新の値を取得し、履歴にスナップショットを追加します。次の操作が書き込みで直前の版が不明なら変更前の値を省略します。条件判定には Named Functions 0.29.1 の `resolve` と `call` を使います。`callResult` があれば中断シグナルを直接渡します。解除時は遅れて届く結果を破棄し、VM が対応していれば条件判定のスレッドを終了します。
 
@@ -50,7 +52,7 @@ export function register(scratch: ScratchApi, runtime: Runtime, data: Structured
 }
 ```
 
-独自ホストには [接続口](src/api.ts) に沿って `createObserver(trace, source, limits)` を使えます。VM では Events の `events/v1` と Named Functions の `function-calls/v1` を利用時に取得します。開発 ID と opcode は暫定で、観測とハットの並行実行は VM コンパイラー有効・無効で確認しました。配布作品との互換性は今後検証します。切り戻し時は観察を破棄して固定版を戻します。
+独自ホストには [接続口](src/api.ts) に沿って `createObserver(trace, source, limits)` を使えます。VM では Events の `events/v1` と Named Functions の `function-calls/v1` を利用時に取得します。開発 ID と opcode は暫定で、観測とハットの並行実行は VM コンパイラー有効・無効で確認しました。ローカルの Plus Editor で SB3 の再読込後とオフライン HTML で書き込み・比較の回数を確認しました。切り戻し時は観察を破棄して固定版を戻します。
 
 ## 関連 Issue
 

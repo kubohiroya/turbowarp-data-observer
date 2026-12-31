@@ -9,9 +9,10 @@ type Util = {
 type Provider = Observer & Partial<Pick<DataObserver, 'names' | 'notificationStats' | 'changeFor' | 'unbind'>>;
 export declare class DataObserverExtension implements TurboWarpExtension {
     private readonly scratch;
-    readonly api?: Provider | undefined;
+    private readonly provider?;
     private readonly errors;
-    constructor(scratch: ScratchApi, api?: Provider | undefined);
+    constructor(scratch: ScratchApi, provider?: (Provider | (() => Provider | undefined)) | undefined);
+    get api(): Provider | undefined;
     private get japanese();
     getInfo(): {
         id: string;

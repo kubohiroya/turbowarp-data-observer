@@ -7,6 +7,17 @@
 (function (Scratch) {
   'use strict';
 
+// \0rolldown/runtime.js
+var __defProp = Object.defineProperty;
+var __exportAll = (all, no_symbols) => {
+	let target = {};
+	for (var name in all) __defProp(target, name, {
+		get: all[name],
+		enumerable: true
+	});
+	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
+	return target;
+};
 // src/config.ts
 var extensionConfig = Object.freeze({
 	id: "kubohiroyadataobserver",
@@ -19,6 +30,210 @@ var extensionConfig = Object.freeze({
 	docsURI: "https://github.com/kubohiroya/turbowarp-data-observer#readme",
 	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMyODY2QTQiLz48ZyBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMyI+PHBhdGggZD0iTTUgMjRxMTktMjYgMzggMC0xOSAyNi0zOCAwWiIvPjxjaXJjbGUgY3g9IjI0IiBjeT0iMjQiIHI9IjYiLz48L2c+PC9zdmc+Cg=="
 });
+// \0@oxc-project+runtime@0.155.0/helpers/esm/typeof.js
+function _typeof(o) {
+	"@babel/helpers - typeof";
+	return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o) {
+		return typeof o;
+	} : function(o) {
+		return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+	}, _typeof(o);
+}
+// \0@oxc-project+runtime@0.155.0/helpers/esm/toPrimitive.js
+function toPrimitive(t, r) {
+	if ("object" != _typeof(t) || !t) return t;
+	var e = t[Symbol.toPrimitive];
+	if (void 0 !== e) {
+		var i = e.call(t, r || "default");
+		if ("object" != _typeof(i)) return i;
+		throw new TypeError("@@toPrimitive must return a primitive value.");
+	}
+	return ("string" === r ? String : Number)(t);
+}
+// \0@oxc-project+runtime@0.155.0/helpers/esm/toPropertyKey.js
+function toPropertyKey(t) {
+	var i = toPrimitive(t, "string");
+	return "symbol" == _typeof(i) ? i : i + "";
+}
+// \0@oxc-project+runtime@0.155.0/helpers/esm/defineProperty.js
+function _defineProperty(e, r, t) {
+	return (r = toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
+		value: t,
+		enumerable: !0,
+		configurable: !0,
+		writable: !0
+	}) : e[r] = t, e;
+}
+// node_modules/.pnpm/@kubohiroya+turbowarp-algorithm-trace@0.2.0/node_modules/@kubohiroya/turbowarp-algorithm-trace/dist/history.js
+var empty = () => ({
+	read: 0,
+	write: 0,
+	insert: 0,
+	delete: 0,
+	swap: 0,
+	compare: 0,
+	failed: 0
+});
+function createHistory({ limit = 1e3, capacity = 2097152 } = {}) {
+	if (!Number.isSafeInteger(limit) || limit < 0 || !Number.isSafeInteger(capacity) || capacity < 0) throw new RangeError("Expected non-negative history limits");
+	const frames = [];
+	const counts = empty();
+	let bytes = 0;
+	let value;
+	let imageBytes = 0;
+	let dropped = 0;
+	return {
+		frames,
+		counts,
+		get dropped() {
+			return dropped;
+		},
+		get bytes() {
+			return bytes;
+		},
+		append(event, elapsed) {
+			if (event.error || event.op === "error") counts.failed++;
+			else if (Object.hasOwn(counts, event.op)) counts[event.op]++;
+			if (!limit || !capacity) return;
+			const diff = event.diff;
+			const change = !event.error && [
+				"snapshot",
+				"write",
+				"insert",
+				"delete",
+				"swap"
+			].includes(event.op);
+			if (change) {
+				value = diff?.deleted ? void 0 : diff?.value;
+				imageBytes = value === void 0 ? 0 : 3 * JSON.stringify(value).length;
+				if (imageBytes > capacity) value = void 0;
+			}
+			const size = 192 + 3 * JSON.stringify(event).length + (change ? 0 : imageBytes);
+			while (frames.length && (frames.length >= limit || bytes + size > capacity)) {
+				bytes -= frames.shift().bytes;
+				dropped++;
+			}
+			if (size > capacity) {
+				dropped++;
+				return;
+			}
+			frames.push({
+				event,
+				counts: { ...counts },
+				elapsed,
+				value,
+				bytes: size
+			});
+			bytes += size;
+		}
+	};
+}
+// node_modules/.pnpm/@kubohiroya+turbowarp-algorithm-trace@0.2.0/node_modules/@kubohiroya/turbowarp-algorithm-trace/dist/index.js
+var dist_exports = /* @__PURE__ */ __exportAll({
+	TraceSession: () => TraceSession,
+	createHistory: () => createHistory,
+	getTraceHub: () => getTraceHub
+});
+function matches(filter, source) {
+	return filter.targetId === source.targetId && filter.cloneId === source.cloneId && (filter.name === void 0 || filter.name === source.name);
+}
+function freezeTree(value) {
+	if (value !== null && typeof value === "object") {
+		for (const item of Object.values(value)) freezeTree(item);
+		Object.freeze(value);
+	}
+}
+var TraceSession = class {
+	constructor(runId) {
+		_defineProperty(this, "runId", void 0);
+		_defineProperty(this, "listeners", /* @__PURE__ */ new Set());
+		_defineProperty(this, "active", true);
+		_defineProperty(this, "sending", false);
+		_defineProperty(this, "sequence", 0);
+		if (!runId) throw new Error("Trace runId is required");
+		this.runId = runId;
+	}
+	subscribe(filter, listener) {
+		if (!this.active) throw new Error("Trace session has stopped");
+		const entry = {
+			filter: { ...filter },
+			listener
+		};
+		this.listeners.add(entry);
+		return () => {
+			this.listeners.delete(entry);
+		};
+	}
+	hasSubscribers(target) {
+		if (!this.active || this.sending) return false;
+		for (const { filter } of this.listeners) if (matches(filter, target)) return true;
+		return false;
+	}
+	emit(header, detail = () => ({})) {
+		if (!this.active || this.sending || !this.listeners.size) return;
+		const recipients = [...this.listeners].filter(({ filter }) => matches(filter, header));
+		if (!recipients.length) return;
+		this.sending = true;
+		try {
+			const { beforeRevision, afterRevision, diff, error } = detail();
+			const event = JSON.parse(JSON.stringify({
+				...header,
+				beforeRevision,
+				afterRevision,
+				diff,
+				error,
+				version: 1,
+				runId: this.runId,
+				sequence: this.sequence + 1
+			}));
+			freezeTree(event);
+			this.sequence++;
+			for (const entry of recipients) {
+				if (!this.listeners.has(entry)) continue;
+				try {
+					entry.listener(event);
+				} catch {}
+			}
+		} catch {} finally {
+			this.sending = false;
+		}
+	}
+	stop() {
+		this.active = false;
+		this.listeners.clear();
+	}
+};
+var key$2 = Symbol.for("@kubohiroya/turbowarp-algorithm-trace/v1");
+function getTraceHub(runtime) {
+	const owner = runtime;
+	if (Object.prototype.hasOwnProperty.call(owner, key$2)) return owner[key$2];
+	let current;
+	let disposed = false;
+	const stop = () => {
+		current?.stop();
+		current = void 0;
+	};
+	const hub = {
+		start(runId) {
+			if (disposed) throw new Error("Trace hub has been disposed");
+			const next = new TraceSession(runId);
+			stop();
+			current = next;
+			return next;
+		},
+		stop,
+		dispose() {
+			stop();
+			disposed = true;
+			if (owner[key$2] === hub) delete owner[key$2];
+		}
+	};
+	Object.defineProperty(owner, key$2, {
+		value: hub,
+		configurable: true
+	});
+	return hub;
+}
 var block_definitions_default = {
 	extensionName: "Data Observer",
 	blocks: [
@@ -281,7 +496,390 @@ var failure = (code) => ({
 	ok: false,
 	code
 });
+// src/function-call.ts
+var key$1 = Symbol.for("@kubohiroya/turbowarp-named-functions/function-calls/v1");
+/** Prefer a signal-aware provider. On 0.29.1 stop just the thread owned by this call if the VM supports it. */
+async function invoke(runtime, fn, args, targetId, signal) {
+	const port = Reflect.get(runtime, key$1);
+	if (signal.aborted) return failure("CANCELLED");
+	if (!port) return failure("UNAVAILABLE");
+	let thread;
+	let abort;
+	const cancelled = new Promise((resolve) => {
+		abort = () => {
+			resolve(failure("CANCELLED"));
+			if (thread) runtime._stopThread?.(thread);
+		};
+		signal.addEventListener("abort", abort, { once: true });
+	});
+	try {
+		const run = async () => {
+			if (port.callResult) return port.callResult(fn, args, targetId, { signal });
+			if (!port.call || !port.resolve) return failure("UNAVAILABLE");
+			const name = typeof fn === "string" ? fn : JSON.stringify(fn);
+			if (!name || !port.resolve(name, targetId)) return failure("NOT_FOUND");
+			if (signal.aborted) return failure("CANCELLED");
+			return success(await port.call(name, args, targetId, { onThread(started) {
+				thread = started;
+				if (signal.aborted) runtime._stopThread?.(started);
+			} }));
+		};
+		const result = await Promise.race([run(), cancelled]);
+		return signal.aborted || Reflect.get(runtime, key$1) !== port ? failure("CANCELLED") : result;
+	} catch {
+		return failure(signal.aborted ? "CANCELLED" : "CALL_FAILED");
+	} finally {
+		signal.removeEventListener("abort", abort);
+	}
+}
+// src/changes.ts
+/** Every queued delivery remembers the listeners that existed at commit time. */
+function changes(scope, source, maxPending, maxBytes) {
+	const listeners = /* @__PURE__ */ new Set();
+	const bindings = /* @__PURE__ */ new Set();
+	const stats = {
+		undelivered: 0,
+		conditionErrors: 0
+	};
+	const queue = [];
+	let held = 0;
+	let busy = false;
+	let scheduled = false;
+	const delivery = [];
+	let active = true;
+	function bind(event, predicate) {
+		if (!active) return failure("NOT_ACTIVE");
+		const port = source.events?.(scope);
+		if (!port || predicate !== void 0 && !source.evaluate) return failure("UNAVAILABLE");
+		const id = JSON.stringify([event, predicate]);
+		const previous = [...bindings].find((b) => b.id === id);
+		if (previous) return success(previous.release);
+		const key = {};
+		const attached = port.bind(key, event);
+		if (!attached.ok) return attached;
+		const controller = new AbortController();
+		const subscription = {
+			id,
+			release() {
+				if (!bindings.delete(subscription)) return;
+				controller.abort();
+				attached.value();
+			},
+			async send(change) {
+				const { signal } = controller;
+				if (signal.aborted) return;
+				if (predicate !== void 0) try {
+					const result = await source.evaluate(scope, predicate, structuredClone(change), signal);
+					if (signal.aborted) return;
+					if (!result.ok || typeof result.value !== "boolean") {
+						stats.conditionErrors++;
+						return;
+					}
+					if (!result.value) return;
+				} catch {
+					if (!signal.aborted) stats.conditionErrors++;
+					return;
+				}
+				try {
+					const result = port.tryEmit(key, structuredClone(change));
+					stats.undelivered += result.unavailable + result.full;
+				} catch {
+					stats.undelivered++;
+				}
+			}
+		};
+		bindings.add(subscription);
+		return success(subscription.release);
+	}
+	function unbind() {
+		for (const binding of bindings) binding.release();
+	}
+	async function deliver() {
+		if (busy) return;
+		busy = true;
+		while (active && delivery.length) {
+			const entry = delivery[0];
+			for (const dest of entry.destinations) if (bindings.has(dest)) await dest.send(entry.change);
+			if (!active) break;
+			delivery.shift();
+			held -= entry.bytes;
+		}
+		busy = false;
+	}
+	function drain() {
+		scheduled = false;
+		const batch = queue.splice(0);
+		for (const entry of batch) {
+			if (!active) break;
+			try {
+				source.changed?.(structuredClone(entry.change), () => {
+					stats.undelivered++;
+				});
+			} catch {
+				stats.undelivered++;
+			}
+			for (const fn of entry.callbacks) {
+				if (!listeners.has(fn)) continue;
+				try {
+					fn(structuredClone(entry.change));
+				} catch {
+					stats.undelivered++;
+				}
+			}
+			if (active && entry.destinations.length && delivery.length < maxPending) delivery.push(entry);
+			else {
+				if (active && entry.destinations.length) stats.undelivered++;
+				held -= entry.bytes;
+			}
+		}
+		deliver();
+	}
+	function schedule() {
+		if (scheduled) return;
+		scheduled = true;
+		if (source.schedule) source.schedule(drain);
+		else queueMicrotask(drain);
+	}
+	return {
+		stats,
+		bind,
+		unbind,
+		subscribe(fn) {
+			const callback = (change) => fn(change);
+			listeners.add(callback);
+			return () => {
+				listeners.delete(callback);
+			};
+		},
+		add(change) {
+			if (!active || !(source.changed || listeners.size || bindings.size)) return;
+			const bytes = 3 * JSON.stringify(change).length;
+			if (queue.length >= maxPending || held + bytes > maxBytes) {
+				stats.undelivered++;
+				return;
+			}
+			held += bytes;
+			queue.push({
+				change,
+				bytes,
+				callbacks: [...listeners],
+				destinations: [...bindings]
+			});
+			schedule();
+		},
+		stop() {
+			active = false;
+			queue.length = delivery.length = 0;
+			held = 0;
+			listeners.clear();
+			unbind();
+		}
+	};
+}
+// src/sessions.ts
+var key = (s) => JSON.stringify([
+	s.targetId,
+	s.cloneId ?? null,
+	s.name
+]);
+/** One owner per VM. Never reset the shared editor trace hub. */
+function createObserver(engine, source, limits = {}) {
+	const { frames = 1e3, bytes = 2097152, totalBytes = 16777216, sessions = 32, pending = 64, pendingBytes = 2097152 } = limits;
+	for (const value of [
+		frames,
+		bytes,
+		totalBytes,
+		sessions,
+		pending,
+		pendingBytes
+	]) if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("Invalid observation limit");
+	let generation = 0;
+	let disposed = false;
+	const store = /* @__PURE__ */ new Map();
+	function make(scope, history) {
+		const trace = new engine.TraceSession("observer-" + ++generation);
+		const log = engine.createHistory({
+			limit: history ? frames : 0,
+			capacity: history ? bytes : 0
+		});
+		const notifications = changes(scope, source, pending, pendingBytes);
+		let lastSequence = 0;
+		let current;
+		let revision;
+		let detach;
+		let active = true;
+		const startTime = Date.now();
+		trace.subscribe(scope, (event) => {
+			if (!active) return;
+			lastSequence = event.sequence;
+			const diff = event.diff;
+			const mutation = !event.error && [
+				"write",
+				"insert",
+				"swap",
+				"delete"
+			].includes(event.op);
+			const changed = mutation && event.beforeRevision !== event.afterRevision;
+			const before = revision === event.beforeRevision ? current : void 0;
+			if (event.op === "snapshot" || changed) {
+				current = diff?.deleted ? void 0 : diff?.value;
+				revision = event.afterRevision;
+			}
+			const record = mutation && !changed && !diff?.deleted ? {
+				...event,
+				diff: {
+					...diff,
+					value: current
+				}
+			} : event;
+			log.append(record, Date.now() - startTime);
+			if (changed) {
+				const update = {
+					...scope,
+					op: event.op,
+					path: event.path ?? "$",
+					sequence: lastSequence
+				};
+				if (event.beforeRevision !== void 0) update.beforeRevision = event.beforeRevision;
+				if (event.afterRevision !== void 0) update.afterRevision = event.afterRevision;
+				if (before !== void 0) update.before = before;
+				if (current !== void 0) update.after = current;
+				notifications.add(update);
+			}
+			if ((changed || event.op === "snapshot") && current !== void 0 && 3 * JSON.stringify(current).length > pendingBytes) current = void 0;
+		});
+		return {
+			scope,
+			history,
+			trace,
+			log,
+			notifications,
+			get lastSequence() {
+				return lastSequence;
+			},
+			get active() {
+				return active;
+			},
+			connect() {
+				detach = source.observe(scope, trace);
+				return !!detach;
+			},
+			stop() {
+				if (!active) return;
+				active = false;
+				notifications.stop();
+				trace.stop();
+				detach?.();
+				detach = void 0;
+				current = void 0;
+			}
+		};
+	}
+	function remove(token) {
+		store.get(token)?.stop();
+		store.delete(token);
+	}
+	function reset() {
+		for (const token of store.keys()) remove(token);
+	}
+	return {
+		start(scope, mode = "counts") {
+			if (disposed) return failure("UNAVAILABLE");
+			if (!scope.name.trim() || !scope.targetId || scope.name !== scope.name.trim()) return failure("INVALID_SCOPE");
+			if (mode !== "history" && mode !== "counts") return failure("INVALID_MODE");
+			const token = key(scope);
+			const old = store.get(token);
+			if (old?.active) return failure("ALREADY_ACTIVE");
+			if (!old && store.size >= sessions) return failure("LIMIT");
+			const reserved = [...store.values()].filter((s) => s !== old && s.history).length;
+			if (mode === "history" && (reserved + 1) * bytes > totalBytes) return failure("LIMIT");
+			const next = make({ ...scope }, mode === "history");
+			try {
+				if (next.connect()) {
+					store.set(token, next);
+					return success(void 0);
+				}
+			} catch {}
+			next.stop();
+			return failure("UNAVAILABLE");
+		},
+		compare(scope) {
+			const session = store.get(key(scope));
+			if (!session?.active) return failure("NOT_ACTIVE");
+			session.trace.emit({
+				...scope,
+				op: "compare",
+				threadId: "explicit",
+				path: "$"
+			});
+			return success(void 0);
+		},
+		stats(scope) {
+			const session = store.get(key(scope));
+			if (!session) return failure("NOT_FOUND");
+			const { active, log, lastSequence } = session;
+			return success({
+				active,
+				counts: { ...log.counts },
+				retained: log.frames.length,
+				dropped: log.dropped,
+				lastSequence
+			});
+		},
+		notificationStats(scope) {
+			const session = store.get(key(scope));
+			return session ? success({ ...session.notifications.stats }) : failure("NOT_FOUND");
+		},
+		frame(scope, index) {
+			const session = store.get(key(scope));
+			if (!session) return failure("NOT_FOUND");
+			if (!session.history) return failure("NO_HISTORY");
+			if (!Number.isSafeInteger(index) || index < 1 || index > session.log.frames.length) return failure("OUT_OF_RANGE");
+			return success(structuredClone(session.log.frames[index - 1]));
+		},
+		bindChange(scope, event, predicate) {
+			const session = store.get(key(scope));
+			if (!session?.active) return failure("NOT_ACTIVE");
+			try {
+				return session.notifications.bind(event, predicate);
+			} catch {
+				return failure("UNAVAILABLE");
+			}
+		},
+		unbind(scope) {
+			const session = store.get(key(scope));
+			if (!session?.active) return failure("NOT_ACTIVE");
+			session.notifications.unbind();
+			return success(void 0);
+		},
+		onChange(scope, fn) {
+			const session = store.get(key(scope));
+			return session?.active ? session.notifications.subscribe(fn) : () => {};
+		},
+		stop(scope) {
+			const session = store.get(key(scope));
+			if (!session?.active) return failure("NOT_ACTIVE");
+			session.stop();
+			return success(void 0);
+		},
+		clear(scope) {
+			remove(key(scope));
+			return success(void 0);
+		},
+		removeTarget(id) {
+			for (const [token, { scope }] of store) if (scope.targetId === id || scope.cloneId === id) remove(token);
+		},
+		reset,
+		dispose() {
+			disposed = true;
+			reset();
+		}
+	};
+}
 // src/source.ts
+var dataKey = Symbol.for("@kubohiroya/turbowarp-structured-data/data/v1");
+var registryKey = Symbol.for("@kubohiroya/turbowarp-named-data/registry");
+var eventsKey = Symbol.for("@kubohiroya/turbowarp-events/events/v1");
 function scopeFor(target, name) {
 	return target.isOriginal === false ? {
 		targetId: target.sprite?.clones[0]?.id ?? "",
@@ -290,6 +888,139 @@ function scopeFor(target, name) {
 	} : {
 		targetId: target.id,
 		name: name.trim()
+	};
+}
+/** Use an independent trace per name. The host owns the provider and the editor panel. */
+function createScratchObserver(engine, runtime, structured, limits) {
+	const scheduled = /* @__PURE__ */ new Set();
+	let contexts = /* @__PURE__ */ new WeakMap();
+	function find(scope) {
+		const target = runtime.targets.find((t) => t.id === (scope.cloneId ?? scope.targetId));
+		if (!target) return;
+		const actual = scopeFor(target, scope.name);
+		if (actual.targetId === scope.targetId && actual.cloneId === scope.cloneId) return target;
+	}
+	function candidates(target) {
+		return (Reflect.get(runtime, registryKey)?.listObservationCandidates?.("target", { target }) ?? structured.listObservationCandidates?.(target) ?? []).filter((c) => c.reference.namespace === "structured" && c.reference.kind === "structured" && c.reference.scope === "target");
+	}
+	const api = createObserver(engine, {
+		observe(scope, sink) {
+			const target = find(scope);
+			if (!target) return;
+			const known = candidates(target).find((c) => c.reference.name === scope.name);
+			if (known && !known.observable) return;
+			let revision;
+			return structured.observe(target, scope, {
+				hasSubscribers: (name) => sink.hasSubscribers(name),
+				emit(header, detail) {
+					if (!sink.hasSubscribers(header)) return;
+					const record = detail();
+					const next = record.afterRevision;
+					if (!record.error && next !== void 0 && next !== revision && next === record.beforeRevision) {
+						const port = Reflect.get(runtime, dataKey);
+						if (port?.read) try {
+							const value = structuredClone(port.read(target, scope.name));
+							sink.emit({
+								...header,
+								op: "snapshot",
+								path: "$"
+							}, () => ({
+								afterRevision: next,
+								diff: { value }
+							}));
+						} catch {
+							sink.emit(header, () => record);
+							return;
+						}
+					}
+					if (!record.error) revision = next;
+					sink.emit(header, () => record);
+				}
+			});
+		},
+		schedule(fn) {
+			scheduled.add(fn);
+		},
+		events(scope) {
+			const target = find(scope);
+			const port = Reflect.get(runtime, eventsKey);
+			return target && port?.forTarget(target);
+		},
+		async evaluate(scope, fn, change, signal) {
+			const target = find(scope);
+			if (!target) return failure("UNAVAILABLE");
+			const result = await invoke(runtime, fn, [change], target.id, signal);
+			return find(scope) === target ? result : failure("CANCELLED");
+		},
+		changed(change, missed) {
+			const target = find(change);
+			if (!target) return;
+			const opcode = extensionConfig.id + "_whenChanged";
+			const engine = runtime.getThreadExecutionPort?.();
+			const matching = [];
+			let ambiguous = false;
+			if (target.blocks) {
+				for (const id of target.blocks.getScripts()) {
+					const block = target.blocks.getBlock(id);
+					if (block?.opcode !== opcode) continue;
+					const name = block.fields?.NAME?.value;
+					if (name === change.name) matching.push(id);
+					else if (typeof name === "string" && name.toUpperCase() === change.name.toUpperCase()) ambiguous = true;
+				}
+				if (!matching.length) return;
+				if (engine) {
+					for (const id of matching) try {
+						contexts.set(engine.startScript(id, target), change);
+					} catch {
+						missed?.();
+					}
+					return;
+				}
+			}
+			const threads = ambiguous ? [] : runtime.startHats?.(opcode, { NAME: change.name }, target) ?? [];
+			for (const thread of threads) contexts.set(thread, change);
+			for (let i = threads.length; i < matching.length; i++) missed?.();
+		}
+	}, limits);
+	function reset() {
+		scheduled.clear();
+		contexts = /* @__PURE__ */ new WeakMap();
+		api.reset();
+	}
+	function step() {
+		const batch = [...scheduled];
+		scheduled.clear();
+		for (const fn of batch) fn();
+	}
+	function remove(target) {
+		if (target) api.removeTarget(target.id);
+	}
+	const handlers = [
+		["PROJECT_STOP_ALL", reset],
+		["PROJECT_START", reset],
+		["PROJECT_LOADED", reset],
+		["BEFORE_EXECUTE", step],
+		["targetWasRemoved", remove],
+		["RUNTIME_DISPOSED", reset]
+	];
+	for (const [event, fn] of handlers) runtime.on(event, fn);
+	function dispose() {
+		for (const [event, fn] of handlers) (runtime.off ?? runtime.removeListener)?.call(runtime, event, fn);
+		reset();
+		api.dispose();
+	}
+	return {
+		...api,
+		reset,
+		dispose,
+		changeFor(thread) {
+			const change = contexts.get(thread);
+			return change && structuredClone(change);
+		},
+		names() {
+			const target = runtime.getEditingTarget?.();
+			return target ? candidates(target).filter((c) => c.observable).map((c) => c.reference.name) : [];
+		}
 	};
 }
 // src/extension.ts
@@ -322,10 +1053,13 @@ function json(value) {
 	return value === void 0 ? failure("NO_VALUE") : success(JSON.stringify(value));
 }
 var DataObserverExtension = class {
-	constructor(scratch, api) {
+	constructor(scratch, provider) {
 		this.scratch = scratch;
-		this.api = api;
+		this.provider = provider;
 		this.errors = /* @__PURE__ */ new WeakMap();
+	}
+	get api() {
+		return typeof this.provider === "function" ? this.provider() : this.provider;
 	}
 	get japanese() {
 		return this.scratch.translate.language?.split("-")[0] === "ja";
@@ -367,7 +1101,8 @@ var DataObserverExtension = class {
 	}
 	run(args, util, action, fallback = "") {
 		const scope = scopeFor(util.target, String(args.NAME ?? ""));
-		const result = this.api ? action(this.api, scope) : failure("UNAVAILABLE");
+		const api = this.api;
+		const result = api ? action(api, scope) : failure("UNAVAILABLE");
 		if (result.ok) {
 			this.errors.delete(util.thread);
 			return result.value;
@@ -454,17 +1189,53 @@ var DataObserverExtension = class {
 		});
 	}
 };
-Object.freeze({
-	formatVersion: 1,
-	id: extensionConfig.id,
-	unsandboxed: extensionConfig.unsandboxed ? "required" : "not-needed"
-});
-/** The host owns the provider and registers the extension explicitly. */
-function createExtension(scratch, api) {
-	return new DataObserverExtension(scratch, api);
+// src/standalone.ts
+function sourceFor(manager) {
+	const name = manager?._loadedExtensions?.get("kubohiroyastructureddata");
+	if (!name) return;
+	const port = manager?.getExtensionServicePort?.();
+	if (port?.version !== 1) return;
+	try {
+		const service = port.get(name);
+		if (typeof service?.observe === "function") return service;
+	} catch {
+		return;
+	}
+}
+function standalone(scratch) {
+	const vm = scratch.extensions.unsandboxed && scratch.vm;
+	let source;
+	let observer;
+	let disposed = false;
+	function disconnect() {
+		observer?.dispose();
+		observer = void 0;
+		source = void 0;
+	}
+	function activeSource() {
+		const next = !disposed && vm ? sourceFor(vm.extensionManager) : void 0;
+		if (source !== next) disconnect();
+		return next;
+	}
+	function current() {
+		if (disposed || !vm) return;
+		const next = activeSource();
+		if (!observer && next) {
+			observer = createScratchObserver(dist_exports, vm.runtime, next);
+			source = next;
+		}
+		return observer;
+	}
+	return Object.assign(new DataObserverExtension(scratch, current), {
+		hasProvider: () => !!activeSource(),
+		dispose() {
+			disposed = true;
+			disconnect();
+		}
+	});
 }
 // src/index.ts
 if (extensionConfig.unsandboxed && !Scratch.extensions.unsandboxed) throw new Error(`${extensionConfig.name} must run unsandboxed.`);
-Scratch.extensions.register(createExtension(Scratch));
+Scratch.extensions.register(standalone(Scratch));
 
 })(Scratch);
