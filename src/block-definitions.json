@@ -1,0 +1,12 @@
+{
+  "extensionName": "Data Observer",
+  "blocks": [
+    {
+      "opcode": "hasProvider",
+      "blockType": "BOOLEAN",
+      "text": "Data Observer API connected?",
+      "description": "Checks whether the host supplied an API provider to this instance.",
+      "arguments": {}
+    }
+  ]
+}
