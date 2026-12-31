@@ -3,21 +3,34 @@ import {DataObserverExtension} from './extension.js';
 import {createScratchObserver, type Runtime, type StructuredSource} from './source.js';
 import type {ScratchApi} from './runtime-api.js';
 
+const structuredId = 'kubohiroyastructureddata';
+
 interface Manager {
   _loadedExtensions?: ReadonlyMap<string, string>;
-  getExtensionServicePort?(): {version: number; get(name: string): Partial<StructuredSource> | undefined};
+  getExtensionServicePort?(): {
+    version: number;
+    getById?(id: string): object | undefined;
+    get(name: string): object | undefined;
+  };
 }
 
-function sourceFor(manager?: Manager) {
-  const name = manager?._loadedExtensions?.get('kubohiroyastructureddata');
-  if (!name) return;
-  const port = manager?.getExtensionServicePort?.();
-  if (port?.version !== 1) return;
+function sourceFor(manager?: Manager): StructuredSource | undefined {
   try {
-    const service = port.get(name);
+    const port = manager?.getExtensionServicePort?.();
+    if (port?.version !== 1) return;
+    let service: Partial<StructuredSource> | undefined;
+    if (port.getById !== undefined) {
+      // An ownership failure must never fall back to a VM registration.
+      service = port.getById(structuredId);
+    } else {
+      // Older v1 ports expose only the service name.
+      const name = manager?._loadedExtensions?.get(structuredId);
+      if (typeof name !== 'string' || !/^unsandboxed\.[0-9]+\.kubohiroyastructureddata$/.test(name)) return;
+      service = port.get(name);
+    }
     if (typeof service?.observe === 'function') return service as StructuredSource;
   } catch {
-    // The loader rejects a service whose ownership has changed.
+    // Incompatible hosts and stale registrations must not abort a project.
     return undefined;
   }
 }

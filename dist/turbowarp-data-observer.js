@@ -3,6 +3,7 @@
 // Description: Observe structured data operations, count changes and inspect their history.
 // By: Hiroya Kubo
 // License: MPL-2.0
+// Unsandboxed: required
 
 (function (Scratch) {
   'use strict';
@@ -26,7 +27,7 @@ var extensionConfig = Object.freeze({
 	description: "Observe structured data operations, count changes and inspect their history.",
 	author: "Hiroya Kubo",
 	license: "MPL-2.0",
-	unsandboxed: false,
+	unsandboxed: true,
 	docsURI: "https://github.com/kubohiroya/turbowarp-data-observer#readme",
 	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMyODY2QTQiLz48ZyBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMyI+PHBhdGggZD0iTTUgMjRxMTktMjYgMzggMC0xOSAyNi0zOCAwWiIvPjxjaXJjbGUgY3g9IjI0IiBjeT0iMjQiIHI9IjYiLz48L2c+PC9zdmc+Cg=="
 });
@@ -1190,13 +1191,18 @@ var DataObserverExtension = class {
 	}
 };
 // src/standalone.ts
+var structuredId = "kubohiroyastructureddata";
 function sourceFor(manager) {
-	const name = manager?._loadedExtensions?.get("kubohiroyastructureddata");
-	if (!name) return;
-	const port = manager?.getExtensionServicePort?.();
-	if (port?.version !== 1) return;
 	try {
-		const service = port.get(name);
+		const port = manager?.getExtensionServicePort?.();
+		if (port?.version !== 1) return;
+		let service;
+		if (port.getById !== void 0) service = port.getById(structuredId);
+		else {
+			const name = manager?._loadedExtensions?.get(structuredId);
+			if (typeof name !== "string" || !/^unsandboxed\.[0-9]+\.kubohiroyastructureddata$/.test(name)) return;
+			service = port.get(name);
+		}
 		if (typeof service?.observe === "function") return service;
 	} catch {
 		return;

@@ -8,7 +8,7 @@ Observe structured data operations, count changes and inspect their history.
 
 When the host supplies a thread execution port, each change starts its own matching hat script, even while the previous handler is waiting. On hosts with only `startHats`, the VM may skip a busy hat. When scripts can be enumerated, missed starts count as undelivered. The fallback skips ambiguous case-insensitive matches to avoid delivering to the wrong hat.
 
-For the standalone bundle, add Structured Data to the same project and authorize both extensions to run unsandboxed. Start observing A, then parse `[1]` into A with Structured Data to record one write. The observer looks up the provider through Extension Loader’s v1 service port on demand. In a sandbox or without a provider, operations report `UNAVAILABLE`. It releases subscriptions when it detects a provider change or is disposed.
+For the standalone bundle, add Structured Data to the same project and authorize both extensions to run unsandboxed. Start observing A, then parse `[1]` into A with Structured Data to record one write. The observer looks up the provider through Extension Loader’s v1 service port on demand. The standalone bundle refuses registration without unsandboxed permission. Operations report `UNAVAILABLE` without a provider. It releases subscriptions when it detects a provider change or is disposed.
 
 ## Example
 
@@ -32,7 +32,11 @@ pnpm build
 pnpm check
 ```
 
+To prepare local ZIP and npm archives, run `pnpm run release:archive` and `npm pack --ignore-scripts`. The `pnpm check` command verifies standalone permissions, explicit ESM registration and distribution parity. The release workflow expects a tag matching `v` followed by the package version.
+
 ## Host integration
+
+The standalone bundle asks the Loader service port for `kubohiroyastructureddata` via `getById`. Only older v1 ports without this method need the VM’s `_loadedExtensions` map to locate the unsandboxed service. A failed ownership check stops the lookup. Add Events for event notifications and Named Functions for predicates as needed.
 
 Loading a project also fires `RUNTIME_DISPOSED`, which resets observations and keeps the adapter available. Call `api.dispose()` when the host disconnects it.
 
