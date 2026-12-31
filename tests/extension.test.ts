@@ -77,7 +77,7 @@ it('resolves the registered source lazily, isolates replacements and disconnects
   const detach = vi.fn();
   const first = {observe: vi.fn(() => detach)};
   const second = {observe: vi.fn(() => vi.fn())};
-  const get = vi.fn((name: string) => name === 'one' ? first : second);
+  const get = vi.fn((name: string) => name === 'unsandboxed.1.kubohiroyastructureddata' ? first : second);
   const manager = {_loadedExtensions, getExtensionServicePort: () => ({version: 1, get})};
   const scratch = {...host('en'), vm: {runtime, extensionManager: manager}};
   const sandbox = standalone(scratch);
@@ -87,7 +87,9 @@ it('resolves the registered source lazily, isolates replacements and disconnects
   const util = {target, thread: {}};
   observer.start(args, util);
   expect(observer.lastError({}, util)).toBe('UNAVAILABLE');
-  _loadedExtensions.set('kubohiroyastructureddata', 'one');
+  _loadedExtensions.set('kubohiroyastructureddata', 'unsandboxed.1.other');
+  expect(observer.hasProvider()).toBe(false);
+  _loadedExtensions.set('kubohiroyastructureddata', 'unsandboxed.1.kubohiroyastructureddata');
   expect(sandbox.hasProvider()).toBe(false);
   expect(get).not.toHaveBeenCalled();
   expect(observer.hasProvider()).toBe(true);
@@ -96,7 +98,7 @@ it('resolves the registered source lazily, isolates replacements and disconnects
   observer.compare(args, util);
   expect(observer.count(args, util)).toBe(1);
   expect(first.observe).toHaveBeenCalledOnce();
-  _loadedExtensions.set('kubohiroyastructureddata', 'two');
+  _loadedExtensions.set('kubohiroyastructureddata', 'unsandboxed.2.kubohiroyastructureddata');
   expect(observer.active(args, util)).toBe(false);
   expect(detach).toHaveBeenCalledOnce();
   observer.start(args, util);
@@ -108,10 +110,51 @@ it('resolves the registered source lazily, isolates replacements and disconnects
   _loadedExtensions.clear();
   expect(observer.hasProvider()).toBe(false);
   expect(runtime.eventNames()).toEqual([]);
-  _loadedExtensions.set('kubohiroyastructureddata', 'one');
+  _loadedExtensions.set('kubohiroyastructureddata', 'unsandboxed.1.kubohiroyastructureddata');
   observer.start(args, util);
   observer.dispose();
   expect(observer.hasProvider()).toBe(false);
   expect(detach).toHaveBeenCalledTimes(2);
   expect(runtime.eventNames()).toEqual([]);
+});
+
+it('uses only the public v1 lookup when present and drops a lost provider', async () => {
+  const {EventEmitter} = await import('node:events');
+  const {standalone} = await import('../src/standalone.js');
+  const target = {id: 'sprite'};
+  const runtime = Object.assign(new EventEmitter(), {targets: [target]});
+  const detach = vi.fn();
+  const source = {observe: vi.fn(() => detach)};
+  const get = vi.fn(() => source);
+  const getById = vi.fn((id: string): object | undefined => id === 'kubohiroyastructureddata' ? source : undefined);
+  const port = {version: 1, get, getById};
+  const privateLookup = vi.fn(() => new Map([['kubohiroyastructureddata', 'unsandboxed.1.kubohiroyastructureddata']]));
+  const manager = {
+    get _loadedExtensions() { return privateLookup(); },
+    getExtensionServicePort: vi.fn(() => port)
+  };
+  const scratch = {...host('ja'), vm: {runtime, extensionManager: manager}};
+  scratch.extensions.unsandboxed = true;
+  const observer = standalone(scratch);
+  const args = {NAME: 'A', MODE: 'counts'};
+  const util = {target, thread: {}};
+  observer.start(args, util);
+  expect(getById).toHaveBeenCalledWith('kubohiroyastructureddata');
+  expect(source.observe).toHaveBeenCalledOnce();
+  getById.mockReturnValueOnce(undefined);
+  expect(observer.active(args, util)).toBe(false);
+  expect(observer.lastError({}, util)).toBe('UNAVAILABLE');
+  expect(detach).toHaveBeenCalledOnce();
+  expect(runtime.eventNames()).toEqual([]);
+  getById.mockReturnValueOnce({observe: false});
+  expect(observer.hasProvider()).toBe(false);
+  getById.mockImplementationOnce(() => { throw Error('changed'); });
+  expect(observer.hasProvider()).toBe(false);
+  manager.getExtensionServicePort.mockImplementationOnce(() => { throw Error('unavailable'); });
+  expect(observer.hasProvider()).toBe(false);
+  port.version = 2;
+  expect(observer.hasProvider()).toBe(false);
+  expect(get).not.toHaveBeenCalled();
+  expect(privateLookup).not.toHaveBeenCalled();
+  observer.dispose();
 });
