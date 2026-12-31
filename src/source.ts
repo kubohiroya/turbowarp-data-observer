@@ -1,0 +1,114 @@
+import {failure, type Change, type DataObserver, type Emitter, type Limits, type Result,
+  type Scope, type Sink, type TraceEngine} from './api.js';
+import {extensionConfig} from './config.js';
+import {createObserver} from './sessions.js';
+
+export type Target = {id: string; isOriginal?: boolean; sprite?: {clones: readonly Target[]}};
+export type Runtime = {
+  targets: readonly Target[];
+  getEditingTarget?(): Target | undefined;
+  startHats?(opcode: string, matchFields: {NAME: string}, target: Target): readonly object[];
+  on(event: string, listener: (target?: Target) => void): unknown;
+  off?(event: string, listener: (target?: Target) => void): unknown;
+  removeListener?(event: string, listener: (target?: Target) => void): unknown;
+};
+interface Candidate {
+  reference: {namespace: string; kind: string; scope: string; name: string};
+  observable: boolean;
+}
+export interface StructuredSource {
+  observe(target: object, scope: {targetId: string; cloneId?: string}, sink: Sink): () => void;
+  listObservationCandidates?(target: object): readonly Candidate[];
+}
+interface Registry {
+  listObservationCandidates?(mode: 'target', context: {target: object}): readonly Candidate[];
+}
+interface Functions {
+  callResult(fn: unknown, args: unknown[], targetId: string, options: {signal: AbortSignal}): Promise<Result<unknown>>;
+}
+const registryKey = Symbol.for('@kubohiroya/turbowarp-named-data/registry');
+const eventsKey = Symbol.for('@kubohiroya/turbowarp-events/events/v1');
+const functionsKey = Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1');
+
+export function scopeFor(target: Target, name: string): Scope {
+  return target.isOriginal === false
+    ? {targetId: target.sprite?.clones[0]?.id ?? '', cloneId: target.id, name: name.trim()}
+    : {targetId: target.id, name: name.trim()};
+}
+
+/** Use an independent trace per name. The host owns the provider and the editor panel. */
+export function createScratchObserver(engine: TraceEngine, runtime: Runtime, structured: StructuredSource, limits?: Limits): DataObserver {
+  const scheduled = new Set<() => void>();
+  let contexts = new WeakMap<object, Change>();
+  function find(scope: Scope) {
+    const target = runtime.targets.find(t => t.id === (scope.cloneId ?? scope.targetId));
+    if (!target) return;
+    const actual = scopeFor(target, scope.name);
+    if (actual.targetId === scope.targetId && actual.cloneId === scope.cloneId) return target;
+  }
+  function candidates(target: Target) {
+    const registry: Registry | undefined = Reflect.get(runtime, registryKey);
+    return (registry?.listObservationCandidates?.('target', {target}) ??
+      structured.listObservationCandidates?.(target) ?? []).filter(c => c.reference.namespace === 'structured' &&
+      c.reference.kind === 'structured' && c.reference.scope === 'target');
+  }
+  const api = createObserver(engine, {
+    observe(scope, sink) {
+      const target = find(scope);
+      if (!target) return;
+      const known = candidates(target).find(c => c.reference.name === scope.name);
+      if (known && !known.observable) return;
+      return structured.observe(target, scope, sink);
+    },
+    schedule(fn) { scheduled.add(fn); },
+    events(scope) {
+      const target = find(scope);
+      const port: {forTarget(t: Target): Emitter} | undefined = Reflect.get(runtime, eventsKey);
+      return target && port?.forTarget(target);
+    },
+    async evaluate(scope, fn, change, signal) {
+      const target = find(scope);
+      const calls: Functions | undefined = Reflect.get(runtime, functionsKey);
+      if (!target || !calls?.callResult) return failure('UNAVAILABLE');
+      return calls.callResult(fn, [change], target.id, {signal});
+    },
+    changed(change) {
+      const target = find(change);
+      if (!target) return;
+      const threads = runtime.startHats?.(extensionConfig.id + '_whenChanged', {NAME: change.name}, target) ?? [];
+      for (const thread of threads) contexts.set(thread, change);
+    }
+  }, limits);
+  function reset() {
+    scheduled.clear();
+    contexts = new WeakMap();
+    api.reset();
+  }
+  function step() {
+    const batch = [...scheduled];
+    scheduled.clear();
+    for (const fn of batch) fn();
+  }
+  function remove(target?: Target) { if (target) api.removeTarget(target.id); }
+  const handlers = [
+    ['PROJECT_STOP_ALL', reset], ['PROJECT_START', reset], ['PROJECT_LOADED', reset],
+    ['BEFORE_EXECUTE', step], ['targetWasRemoved', remove], ['RUNTIME_DISPOSED', dispose]
+  ] as const;
+  for (const [event, fn] of handlers) runtime.on(event, fn);
+  function dispose() {
+    for (const [event, fn] of handlers) (runtime.off ?? runtime.removeListener)?.call(runtime, event, fn);
+    reset();
+    api.dispose();
+  }
+  return {
+    ...api, reset, dispose,
+    changeFor(thread) {
+      const change = contexts.get(thread);
+      return change && structuredClone(change);
+    },
+    names() {
+      const target = runtime.getEditingTarget?.();
+      return target ? candidates(target).filter(c => c.observable).map(c => c.reference.name) : [];
+    }
+  };
+}

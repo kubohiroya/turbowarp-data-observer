@@ -7,3 +7,5 @@ export { DataObserverExtension };
 export declare const bundleModuleMetadata: ExtensionModuleMetadata;
 /** The host owns the provider and registers the extension explicitly. */
 export declare function createExtension(scratch: ScratchApi, api?: Observer): DataObserverExtension;
+export { createObserver } from './sessions.js';
+export { createScratchObserver, scopeFor, type Runtime, type Target, type StructuredSource } from './source.js';
