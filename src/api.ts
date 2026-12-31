@@ -64,7 +64,7 @@ export interface ObservationSource {
   events?(scope: Scope): Emitter | undefined;
   evaluate?(scope: Scope, fn: unknown, change: Change, signal: AbortSignal): Promise<Result<unknown>>;
   schedule?(callback: () => void): void;
-  changed?(change: Change): void;
+  changed?(change: Change, missed?: () => void): void;
 }
 export interface DataObserver extends Observer<Frame, Change> {
   start(scope: Scope, mode?: 'counts' | 'history'): Result<void>;

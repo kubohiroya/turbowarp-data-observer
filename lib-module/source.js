@@ -78,25 +78,46 @@ export function createScratchObserver(engine, runtime, structured, limits) {
             const result = await invoke(runtime, fn, [change], target.id, signal);
             return find(scope) === target ? result : failure('CANCELLED');
         },
-        changed(change) {
+        changed(change, missed) {
             const target = find(change);
             if (!target)
                 return;
             const opcode = extensionConfig.id + '_whenChanged';
             const engine = runtime.getThreadExecutionPort?.();
-            if (engine && target.blocks) {
-                // startHats skips an already running script, even for two changes in the same batch.
+            const matching = [];
+            let ambiguous = false;
+            if (target.blocks) {
                 for (const id of target.blocks.getScripts()) {
                     const block = target.blocks.getBlock(id);
-                    if (block?.opcode === opcode && block.fields?.NAME?.value === change.name) {
-                        contexts.set(engine.startScript(id, target), change);
-                    }
+                    if (block?.opcode !== opcode)
+                        continue;
+                    const name = block.fields?.NAME?.value;
+                    if (name === change.name)
+                        matching.push(id);
+                    // Scratch startHats compares upper-case strings, unlike Structured Data.
+                    else if (typeof name === 'string' && name.toUpperCase() === change.name.toUpperCase())
+                        ambiguous = true;
                 }
-                return;
+                if (!matching.length)
+                    return;
+                if (engine) {
+                    for (const id of matching) {
+                        try {
+                            contexts.set(engine.startScript(id, target), change);
+                        }
+                        catch {
+                            missed?.();
+                        }
+                    }
+                    return;
+                }
             }
-            const threads = runtime.startHats?.(opcode, { NAME: change.name }, target) ?? [];
+            // A busy hat can be skipped. Never start a differently cased hat by mistake.
+            const threads = ambiguous ? [] : runtime.startHats?.(opcode, { NAME: change.name }, target) ?? [];
             for (const thread of threads)
                 contexts.set(thread, change);
+            for (let i = threads.length; i < matching.length; i++)
+                missed?.();
         }
     }, limits);
     function reset() {
@@ -114,7 +135,8 @@ export function createScratchObserver(engine, runtime, structured, limits) {
         api.removeTarget(target.id); }
     const handlers = [
         ['PROJECT_STOP_ALL', reset], ['PROJECT_START', reset], ['PROJECT_LOADED', reset],
-        ['BEFORE_EXECUTE', step], ['targetWasRemoved', remove], ['RUNTIME_DISPOSED', dispose]
+        // VM.loadProject also disposes the runtime. Only the owner tears down this adapter.
+        ['BEFORE_EXECUTE', step], ['targetWasRemoved', remove], ['RUNTIME_DISPOSED', reset]
     ];
     for (const [event, fn] of handlers)
         runtime.on(event, fn);
