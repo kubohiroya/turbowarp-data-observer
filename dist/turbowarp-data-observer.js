@@ -19,17 +19,60 @@ var __exportAll = (all, no_symbols) => {
 	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
 	return target;
 };
-// src/config.ts
-var extensionConfig = Object.freeze({
-	id: "kubohiroyadataobserver",
-	slug: "turbowarp-data-observer",
-	name: "TurboWarp Data Observer",
-	description: "Observe structured data operations, count changes and inspect their history.",
-	author: "Hiroya Kubo",
-	license: "MPL-2.0",
-	unsandboxed: true,
-	docsURI: "https://github.com/kubohiroya/turbowarp-data-observer#readme",
-	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMyODY2QTQiLz48ZyBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMyI+PHBhdGggZD0iTTUgMjRxMTktMjYgMzggMC0xOSAyNi0zOCAwWiIvPjxjaXJjbGUgY3g9IjI0IiBjeT0iMjQiIHI9IjYiLz48L2c+PC9zdmc+Cg=="
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/extension.js
+/** For a standalone script, before it registers an extension that cannot work in the sandbox. */
+function requireUnsandboxed({ extensions }, { name, unsandboxed }) {
+	if (unsandboxed && !extensions.unsandboxed) throw new Error(`${name} must run unsandboxed. When TurboWarp asks to load it, choose to run it without the sandbox.`);
+}
+var isJapanese = ({ translate }) => /^ja(?:-|$)/i.test(translate?.language ?? "");
+/** `getInfo` without the menus, from `extension-config.json` and `block-definitions.json`. */
+function describeExtension(scratch, config, definitions, japaneseName) {
+	const japanese = isJapanese(scratch);
+	const typeIn = (types, type) => types[type];
+	return {
+		id: config.id,
+		name: japanese ? japaneseName : scratch.translate(definitions.extensionName),
+		docsURI: config.docsURI,
+		blockIconURI: config.blockIconURI,
+		blocks: definitions.blocks.map((block) => ({
+			opcode: block.opcode,
+			...block.blockType === "EVENT" ? { isEdgeActivated: false } : {},
+			...block.blockType === "LOOP" ? { branchCount: 1 } : {},
+			blockType: typeIn(scratch.BlockType, block.blockType) ?? block.blockType.toLowerCase(),
+			text: japanese ? block.ja : scratch.translate(block.text),
+			arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, argument]) => [name, {
+				...argument,
+				type: typeIn(scratch.ArgumentType, argument.type)
+			}]))
+		}))
+	};
+}
+/** Listens until the returned function is called. Does nothing without a runtime. */
+function listen(runtime, listeners) {
+	for (const [event, listener] of Object.entries(listeners)) runtime?.on?.(event, listener);
+	return () => {
+		const off = runtime?.off ?? runtime?.removeListener;
+		for (const [event, listener] of Object.entries(listeners)) off?.call(runtime, event, listener);
+	};
+}
+/**
+* For `listen`: when what belongs to one run or one project ends. The VM disposes the runtime for each project, but
+* keeps the extensions for the next one, so this is the time to forget and not to stop listening.
+*/
+var projectBoundaries = (reset) => ({
+	PROJECT_STOP_ALL: reset,
+	PROJECT_START: reset,
+	PROJECT_LOADED: reset,
+	RUNTIME_DISPOSED: reset
+});
+/** The two outcomes of an operation that does not throw. */
+var success = (value) => ({
+	ok: true,
+	value
+});
+var failure = (code) => ({
+	ok: false,
+	code
 });
 // \0@oxc-project+runtime@0.155.0/helpers/esm/typeof.js
 function _typeof(o) {
@@ -204,10 +247,10 @@ var TraceSession = class {
 		this.listeners.clear();
 	}
 };
-var key$2 = Symbol.for("@kubohiroya/turbowarp-algorithm-trace/v1");
+var key$1 = Symbol.for("@kubohiroya/turbowarp-algorithm-trace/v1");
 function getTraceHub(runtime) {
 	const owner = runtime;
-	if (Object.prototype.hasOwnProperty.call(owner, key$2)) return owner[key$2];
+	if (Object.prototype.hasOwnProperty.call(owner, key$1)) return owner[key$1];
 	let current;
 	let disposed = false;
 	const stop = () => {
@@ -226,15 +269,27 @@ function getTraceHub(runtime) {
 		dispose() {
 			stop();
 			disposed = true;
-			if (owner[key$2] === hub) delete owner[key$2];
+			if (owner[key$1] === hub) delete owner[key$1];
 		}
 	};
-	Object.defineProperty(owner, key$2, {
+	Object.defineProperty(owner, key$1, {
 		value: hub,
 		configurable: true
 	});
 	return hub;
 }
+// src/config.ts
+var extensionConfig = Object.freeze({
+	id: "kubohiroyadataobserver",
+	slug: "turbowarp-data-observer",
+	name: "TurboWarp Data Observer",
+	description: "Observe structured data operations, count changes and inspect their history.",
+	author: "Hiroya Kubo",
+	license: "MPL-2.0",
+	unsandboxed: true,
+	docsURI: "https://github.com/kubohiroya/turbowarp-data-observer#readme",
+	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMyODY2QTQiLz48ZyBzdHJva2U9IndoaXRlIiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMyI+PHBhdGggZD0iTTUgMjRxMTktMjYgMzggMC0xOSAyNi0zOCAwWiIvPjxjaXJjbGUgY3g9IjI0IiBjeT0iMjQiIHI9IjYiLz48L2c+PC9zdmc+Cg=="
+});
 var block_definitions_default = {
 	extensionName: "Data Observer",
 	blocks: [
@@ -488,50 +543,22 @@ var block_definitions_default = {
 		}
 	}
 };
-// src/api.ts
-var success = (value) => ({
-	ok: true,
-	value
-});
-var failure = (code) => ({
-	ok: false,
-	code
-});
-// src/function-call.ts
-var key$1 = Symbol.for("@kubohiroya/turbowarp-named-functions/function-calls/v1");
-/** Prefer a signal-aware provider. On 0.29.1 stop just the thread owned by this call if the VM supports it. */
-async function invoke(runtime, fn, args, targetId, signal) {
-	const port = Reflect.get(runtime, key$1);
-	if (signal.aborted) return failure("CANCELLED");
-	if (!port) return failure("UNAVAILABLE");
-	let thread;
-	let abort;
-	const cancelled = new Promise((resolve) => {
-		abort = () => {
-			resolve(failure("CANCELLED"));
-			if (thread) runtime._stopThread?.(thread);
-		};
-		signal.addEventListener("abort", abort, { once: true });
-	});
-	try {
-		const run = async () => {
-			if (port.callResult) return port.callResult(fn, args, targetId, { signal });
-			if (!port.call || !port.resolve) return failure("UNAVAILABLE");
-			const name = typeof fn === "string" ? fn : JSON.stringify(fn);
-			if (!name || !port.resolve(name, targetId)) return failure("NOT_FOUND");
-			if (signal.aborted) return failure("CANCELLED");
-			return success(await port.call(name, args, targetId, { onThread(started) {
-				thread = started;
-				if (signal.aborted) runtime._stopThread?.(started);
-			} }));
-		};
-		const result = await Promise.race([run(), cancelled]);
-		return signal.aborted || Reflect.get(runtime, key$1) !== port ? failure("CANCELLED") : result;
-	} catch {
-		return failure(signal.aborted ? "CANCELLED" : "CALL_FAILED");
-	} finally {
-		signal.removeEventListener("abort", abort);
-	}
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
+var FUNCTION_CALLS_PORT = Symbol.for("@kubohiroya/turbowarp-named-functions/function-calls/v1");
+/** Undefined when Named Functions is missing or too old to report failure and cancellation. */
+function functionsOf(runtime) {
+	const port = runtime && Reflect.get(runtime, FUNCTION_CALLS_PORT);
+	return typeof port?.callResult === "function" ? port : void 0;
+}
+/** Calls a function as a script of the target would. Never rejects. */
+function callFunction(runtime, callee, args, targetId, options) {
+	return functionsOf(runtime)?.callResult(callee, args, targetId, options) ?? Promise.resolve(failure("UNAVAILABLE"));
+}
+/** The sprite or stage whose blocks a target runs. Undefined for a clone whose original is gone. */
+function originalOf(target) {
+	if (target.isOriginal !== false) return target;
+	const first = target.sprite?.clones?.[0];
+	return first?.isOriginal === false ? void 0 : first;
 }
 // src/changes.ts
 /** Every queued delivery remembers the listeners that existed at commit time. */
@@ -892,7 +919,7 @@ var registryKey = Symbol.for("@kubohiroya/turbowarp-named-data/registry");
 var eventsKey = Symbol.for("@kubohiroya/turbowarp-events/events/v1");
 function scopeFor(target, name) {
 	return target.isOriginal === false ? {
-		targetId: target.sprite?.clones[0]?.id ?? "",
+		targetId: originalOf(target)?.id ?? "",
 		cloneId: target.id,
 		name: name.trim()
 	} : {
@@ -965,7 +992,7 @@ function createScratchObserver(engine, runtime, structured, limits) {
 		async evaluate(scope, fn, change, signal) {
 			const target = find(scope);
 			if (!target) return failure("UNAVAILABLE");
-			const result = await invoke(runtime, fn, [change], target.id, signal);
+			const result = await callFunction(runtime, fn, [change], target.id, { signal });
 			return find(scope) === target ? result : failure("CANCELLED");
 		},
 		changed(change, missed) {
@@ -1011,17 +1038,13 @@ function createScratchObserver(engine, runtime, structured, limits) {
 	function remove(target) {
 		if (target) api.removeTarget(target.id);
 	}
-	const handlers = [
-		["PROJECT_STOP_ALL", reset],
-		["PROJECT_START", reset],
-		["PROJECT_LOADED", reset],
-		["BEFORE_EXECUTE", step],
-		["targetWasRemoved", remove],
-		["RUNTIME_DISPOSED", reset]
-	];
-	for (const [event, fn] of handlers) runtime.on(event, fn);
+	const stop = listen(runtime, {
+		...projectBoundaries(reset),
+		BEFORE_EXECUTE: step,
+		targetWasRemoved: remove
+	});
 	function dispose() {
-		for (const [event, fn] of handlers) (runtime.off ?? runtime.removeListener)?.call(runtime, event, fn);
+		stop();
 		reset();
 		api.dispose();
 	}
@@ -1078,31 +1101,18 @@ var DataObserverExtension = class {
 		return typeof this.provider === "function" ? this.provider() : this.provider;
 	}
 	get japanese() {
-		return this.scratch.translate.language?.split("-")[0] === "ja";
+		return isJapanese(this.scratch);
 	}
 	getInfo() {
 		return {
-			id: extensionConfig.id,
-			name: this.japanese ? "データ観察" : this.scratch.translate(block_definitions_default.extensionName),
-			docsURI: extensionConfig.docsURI,
-			blockIconURI: extensionConfig.blockIconURI,
+			...describeExtension(this.scratch, extensionConfig, block_definitions_default, "データ観察"),
 			menus: Object.fromEntries(Object.entries(block_definitions_default.menus).map(([key, menu]) => [key, Array.isArray(menu.items) ? {
 				...menu,
 				items: menu.items.map((value) => ({
 					value,
 					text: this.japanese ? labels[value] : value
 				}))
-			} : menu])),
-			blocks: block_definitions_default.blocks.map((block) => ({
-				opcode: block.opcode,
-				...block.blockType === "EVENT" ? { isEdgeActivated: false } : {},
-				blockType: this.scratch.BlockType[block.blockType] ?? "event",
-				text: this.japanese ? block.ja : this.scratch.translate(block.text),
-				arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, arg]) => [name, {
-					...arg,
-					type: this.scratch.ArgumentType[arg.type]
-				}]))
-			}))
+			} : menu]))
 		};
 	}
 	hasProvider() {
@@ -1258,7 +1268,7 @@ function standalone(scratch) {
 	});
 }
 // src/index.ts
-if (extensionConfig.unsandboxed && !Scratch.extensions.unsandboxed) throw new Error(`${extensionConfig.name} must run unsandboxed.`);
+requireUnsandboxed(Scratch, extensionConfig);
 Scratch.extensions.register(standalone(Scratch));
 
 })(Scratch);
