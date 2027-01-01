@@ -13,6 +13,9 @@ export function changes(scope, source, maxPending, maxBytes) {
     function bind(event, predicate) {
         if (!active)
             return failure('NOT_ACTIVE');
+        for (const existing of bindings)
+            if (!existing.current())
+                existing.release();
         const port = source.events?.(scope);
         if (!port || (predicate !== undefined && !source.evaluate))
             return failure('UNAVAILABLE');
@@ -25,8 +28,18 @@ export function changes(scope, source, maxPending, maxBytes) {
         if (!attached.ok)
             return attached;
         const controller = new AbortController();
+        function ready() {
+            if (controller.signal.aborted)
+                return false;
+            if (subscription.current())
+                return true;
+            stats.undelivered++;
+            subscription.release();
+            return false;
+        }
         const subscription = {
             id,
+            current: () => port.isCurrent?.() ?? true,
             release() {
                 if (!bindings.delete(subscription))
                     return;
@@ -35,12 +48,12 @@ export function changes(scope, source, maxPending, maxBytes) {
             },
             async send(change) {
                 const { signal } = controller;
-                if (signal.aborted)
+                if (!ready())
                     return;
                 if (predicate !== undefined) {
                     try {
                         const result = await source.evaluate(scope, predicate, structuredClone(change), signal);
-                        if (signal.aborted)
+                        if (!ready())
                             return;
                         if (!result.ok || typeof result.value !== 'boolean') {
                             stats.conditionErrors++;
