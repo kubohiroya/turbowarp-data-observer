@@ -43,6 +43,7 @@ export function standalone(scratch: ScratchApi & {vm?: {runtime: Runtime; extens
   let observer: ReturnType<typeof createScratchObserver> | undefined;
   let disposed = false;
   function disconnect() {
+    if (observer && vm) (vm.runtime.off ?? vm.runtime.removeListener)?.call(vm.runtime, 'BEFORE_EXECUTE', activeSource);
     observer?.dispose();
     observer = undefined;
     source = undefined;
@@ -56,6 +57,8 @@ export function standalone(scratch: ScratchApi & {vm?: {runtime: Runtime; extens
     if (disposed || !vm) return;
     const next = activeSource();
     if (!observer && next) {
+      // Check ownership before the adapter drains a batch, even without another block call.
+      vm.runtime.on('BEFORE_EXECUTE', activeSource);
       observer = createScratchObserver(trace, vm.runtime, next);
       source = next;
     }

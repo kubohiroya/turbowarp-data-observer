@@ -550,6 +550,7 @@ function changes(scope, source, maxPending, maxBytes) {
 	let active = true;
 	function bind(event, predicate) {
 		if (!active) return failure("NOT_ACTIVE");
+		for (const existing of bindings) if (!existing.current()) existing.release();
 		const port = source.events?.(scope);
 		if (!port || predicate !== void 0 && !source.evaluate) return failure("UNAVAILABLE");
 		const id = JSON.stringify([event, predicate]);
@@ -559,8 +560,16 @@ function changes(scope, source, maxPending, maxBytes) {
 		const attached = port.bind(key, event);
 		if (!attached.ok) return attached;
 		const controller = new AbortController();
+		function ready() {
+			if (controller.signal.aborted) return false;
+			if (subscription.current()) return true;
+			stats.undelivered++;
+			subscription.release();
+			return false;
+		}
 		const subscription = {
 			id,
+			current: () => port.isCurrent?.() ?? true,
 			release() {
 				if (!bindings.delete(subscription)) return;
 				controller.abort();
@@ -568,10 +577,10 @@ function changes(scope, source, maxPending, maxBytes) {
 			},
 			async send(change) {
 				const { signal } = controller;
-				if (signal.aborted) return;
+				if (!ready()) return;
 				if (predicate !== void 0) try {
 					const result = await source.evaluate(scope, predicate, structuredClone(change), signal);
-					if (signal.aborted) return;
+					if (!ready()) return;
 					if (!result.ok || typeof result.value !== "boolean") {
 						stats.conditionErrors++;
 						return;
@@ -945,7 +954,13 @@ function createScratchObserver(engine, runtime, structured, limits) {
 		events(scope) {
 			const target = find(scope);
 			const port = Reflect.get(runtime, eventsKey);
-			return target && port?.forTarget(target);
+			if (!target || !port) return;
+			const emitter = port.forTarget(target);
+			return {
+				isCurrent: () => Reflect.get(runtime, eventsKey) === port && find(scope) === target,
+				bind: (key, event) => emitter.bind(key, event),
+				tryEmit: (key, data) => emitter.tryEmit(key, data)
+			};
 		},
 		async evaluate(scope, fn, change, signal) {
 			const target = find(scope);
@@ -1214,6 +1229,7 @@ function standalone(scratch) {
 	let observer;
 	let disposed = false;
 	function disconnect() {
+		if (observer && vm) (vm.runtime.off ?? vm.runtime.removeListener)?.call(vm.runtime, "BEFORE_EXECUTE", activeSource);
 		observer?.dispose();
 		observer = void 0;
 		source = void 0;
@@ -1227,6 +1243,7 @@ function standalone(scratch) {
 		if (disposed || !vm) return;
 		const next = activeSource();
 		if (!observer && next) {
+			vm.runtime.on("BEFORE_EXECUTE", activeSource);
 			observer = createScratchObserver(dist_exports, vm.runtime, next);
 			source = next;
 		}
