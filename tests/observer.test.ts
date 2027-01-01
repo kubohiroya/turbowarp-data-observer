@@ -467,3 +467,44 @@ it('isolates failed scripts and accounts for busy or ambiguous fallback hats', (
   expect(unwrap(api.stats(scope)).counts.write).toBe(3);
   api.dispose();
 });
+
+it('invalidates the old Events binding while a predicate is waiting and allows the same registration again', async () => {
+  const target = {id: scope.targetId};
+  const key = Symbol.for('@kubohiroya/turbowarp-events/events/v1');
+  const makePort = () => {
+    const detach = vi.fn();
+    const tryEmit = vi.fn(() => ({accepted: 1, full: 0, unavailable: 0}));
+    return {detach, tryEmit, forTarget: () => ({bind: () => ({ok: true, value: detach}), tryEmit})};
+  };
+  const previous = makePort();
+  const next = makePort();
+  let resolve!: (r: Result<boolean>) => void;
+  const calls = {callResult: vi.fn().mockImplementationOnce(() => new Promise(done => {resolve = done;}))
+    .mockResolvedValue({ok: true, value: true})};
+  const runtime = Object.assign(new EventEmitter(), {targets: [target], [key]: previous,
+    [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: calls});
+  let sink!: Sink;
+  const api = createScratchObserver(trace, runtime, {observe(_, __, s) {sink = s; return vi.fn();}});
+  unwrap(api.start(scope, 'history'));
+  const stale = unwrap(api.bindChange(scope, 'E', 'check'));
+  function change(n: number) {
+    sink.emit({...header, op: 'write'}, () => ({afterRevision: String(n), diff: {value: n}}));
+    runtime.emit('BEFORE_EXECUTE');
+  }
+  change(1);
+  Reflect.set(runtime, key, next);
+  resolve({ok: true, value: true});
+  await tick();
+  expect(previous.tryEmit).not.toHaveBeenCalled();
+  expect(previous.detach).toHaveBeenCalledOnce();
+  expect(unwrap(api.notificationStats(scope))).toEqual({undelivered: 1, conditionErrors: 0});
+  unwrap(api.bindChange(scope, 'E', 'check'));
+  stale();
+  change(2);
+  await tick();
+  expect(next.tryEmit).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({after: 2}));
+  expect(unwrap(api.stats(scope)).counts.write).toBe(2);
+  expect(unwrap(api.frame(scope, 1)).value).toBe(1);
+  api.dispose();
+  expect(next.detach).toHaveBeenCalledOnce();
+});

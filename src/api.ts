@@ -56,6 +56,7 @@ export interface Limits {
   pendingBytes?: number;
 }
 export interface Emitter {
+  isCurrent?(): boolean;
   bind(source: object, event: unknown): Result<() => void>;
   tryEmit(source: object, data: Change): {accepted: number; full: number; unavailable: number};
 }

@@ -158,3 +158,31 @@ it('uses only the public v1 lookup when present and drops a lost provider', asyn
   expect(privateLookup).not.toHaveBeenCalled();
   observer.dispose();
 });
+
+it('drops a pending change when the registered service is replaced before the next VM step', async () => {
+  const {EventEmitter} = await import('node:events');
+  const {standalone} = await import('../src/standalone.js');
+  const target = {id: 'sprite'};
+  const runtime = Object.assign(new EventEmitter(), {targets: [target], startHats: vi.fn(() => [])});
+  const scratch = {...host('en'), vm: {runtime, extensionManager: {
+    getExtensionServicePort: () => ({version: 1, get: vi.fn(), getById: () => owner})
+  }}};
+  scratch.extensions.unsandboxed = true;
+  const observer = standalone(scratch);
+  const release = vi.fn();
+  let sink!: import('../src/api.js').Sink;
+  let owner: object = {observe(_target: object, _scope: object, next: typeof sink) { sink = next; return release; }};
+  const args = {NAME: 'A', MODE: 'history'};
+  const util = {target, thread: {}};
+  observer.start(args, util);
+  sink.emit({targetId: target.id, name: 'A', threadId: 'thread', op: 'write', path: '$'},
+    () => ({afterRevision: '1', diff: {value: 1}}));
+  owner = {observe: () => vi.fn()};
+  runtime.emit('BEFORE_EXECUTE');
+  expect(runtime.startHats).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+  expect(runtime.eventNames()).toEqual([]);
+  observer.start(args, util);
+  expect(observer.stats({...args, STAT: 'retained'}, util)).toBe(0);
+  observer.dispose();
+});

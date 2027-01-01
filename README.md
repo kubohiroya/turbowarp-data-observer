@@ -12,6 +12,8 @@ When the host supplies a thread execution port, each change starts its own match
 
 For the standalone bundle, add Structured Data to the same project and authorize both extensions to run unsandboxed. Start observing A, then parse `[1]` into A with Structured Data to record one write. The observer looks up the provider through Extension Loader’s v1 service port on demand. The standalone bundle refuses registration without unsandboxed permission. Operations report `UNAVAILABLE` without a provider. It releases subscriptions when it detects a provider change or is disposed.
 
+The standalone observer checks Structured Data ownership before draining notifications on each VM step. On replacement it disconnects from the previous source and discards pending changes. Start a new observation for the replacement. If Events changes while a condition is pending, the observer drops the stale delivery, increments the undelivered count and releases its binding. Bind again to notify the replacement service. Observed counts and history survive an Events change.
+
 ## Example
 
 Binary search for 9 and then 0 in `[1,3,5,7,9]`. Record one comparison per midpoint read. The two searches total 5 reads, 5 comparisons and 0 writes.
@@ -45,6 +47,8 @@ Loading a project also fires `RUNTIME_DISPOSED`, which resets observations and k
 Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.19.0 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available.
 
 Structured Data 0.19.0's `data/v1` port supports direct reads and writes. Direct writes bypass `observe` and generate no operation counts or notifications. On the next observed read, a revision gap triggers a fresh snapshot via `data/v1.read`. A subsequent write omits the previous value if its revision was missed. Named Functions 0.29.1 predicates use `resolve` and `call`. When available, `callResult` receives the abort signal directly. Unbinding discards late results and stops the predicate's own thread on supported VMs.
+
+To exercise concurrent hats with the VM after building, set `SCRATCH_VM_PATH` to the Scratch VM source directory, `LOADER_DIR` to Extension Loader’s `dist/scratch-vm` directory and `EVENTS_VM_HOST` to the absolute path of `tests/host.mjs` in a TurboWarp Events checkout. Run `node tests/observer.vm.mjs`. This test uses the VM fixture only. It checks both compiler settings, the original and a clone, a full notification queue, history eviction, a direct write followed by snapshot recovery, and stopping.
 
 ```ts
 import * as trace from '@kubohiroya/turbowarp-algorithm-trace';

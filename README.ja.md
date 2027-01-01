@@ -12,6 +12,8 @@
 
 単体版では Structured Data も同じ作品に追加し、両方の非サンドボックス実行を許可します。たとえば A の観察開始後に Structured Data で JSON `[1]` を A に設定すると、書き込みを1回記録します。観察先は利用時に Extension Loader のサービス接続口（v1）で取得します。非サンドボックス実行の許可がなければ単体版は登録されません。接続先がない場合は `UNAVAILABLE` を返します。提供元の交代を検出したときや拡張の破棄時には古い購読を解除します。
 
+単体版は各 VM ステップで通知を処理する前に Structured Data の提供元を確認します。交代したら以前の購読を解除し、保留中の変更を破棄します。新しい提供元で観察を開始し直してください。条件の判定中に Events が交代した場合、古い通知を送らず未配信数に加え、その登録を解除します。新しい提供元へ通知するには再登録してください。Events の交代では観察の累計と履歴は残ります。
+
 ## 使い方
 
 `[1,3,5,7,9]` で 9 と 0 を順に二分探索し、中央の値を読むたびに比較を1回記録すると、読み取り5回・比較5回・書き込み0回です。
@@ -45,6 +47,8 @@ pnpm check
 同じ VM に接続済みの Structured Data インスタンスを渡します。Algorithm Trace 0.2.0、Structured Data 0.19.0、Named Data 0.10.1 と結合検証しています。公開 API の `observe` から専用の `TraceSession` に操作を渡し、Named Data の候補が利用できれば参照します。
 
 Structured Data 0.19.0 の `data/v1` で直接書き込んだ操作は `observe` を通らず、回数や変更通知に含まれません。次の観測対象の読み取りで版が飛んでいれば `data/v1.read` で最新の値を取得し、履歴にスナップショットを追加します。次の操作が書き込みで直前の版が不明なら変更前の値を省略します。条件判定には Named Functions 0.29.1 の `resolve` と `call` を使います。`callResult` があれば中断シグナルを直接渡します。解除時は遅れて届く結果を破棄し、VM が対応していれば条件判定のスレッドを終了します。
+
+並行受信の試験では、ビルド後に `SCRATCH_VM_PATH` に Scratch VM のソースディレクトリ、`LOADER_DIR` に Extension Loader の `dist/scratch-vm`、`EVENTS_VM_HOST` に TurboWarp Events リポジトリの `tests/host.mjs` の絶対パスを指定し、`node tests/observer.vm.mjs` を実行します。Events からは VM の試験環境だけを利用します。コンパイラーの両設定で、原本とクローンの分離、通知の満杯、古い履歴の破棄、直接書き込み後のスナップショット復元、停止を確認します。
 
 ```ts
 import * as trace from '@kubohiroya/turbowarp-algorithm-trace';

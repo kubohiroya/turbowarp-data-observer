@@ -69,7 +69,14 @@ export function createScratchObserver(engine, runtime, structured, limits) {
         events(scope) {
             const target = find(scope);
             const port = Reflect.get(runtime, eventsKey);
-            return target && port?.forTarget(target);
+            if (!target || !port)
+                return;
+            const emitter = port.forTarget(target);
+            return {
+                isCurrent: () => Reflect.get(runtime, eventsKey) === port && find(scope) === target,
+                bind: (key, event) => emitter.bind(key, event),
+                tryEmit: (key, data) => emitter.tryEmit(key, data)
+            };
         },
         async evaluate(scope, fn, change, signal) {
             const target = find(scope);
