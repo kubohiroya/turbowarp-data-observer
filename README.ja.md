@@ -44,7 +44,7 @@ pnpm check
 
 同じ VM に接続済みの Structured Data インスタンスを渡します。Algorithm Trace 0.2.0、Structured Data 0.19.0、Named Data 0.10.1 と結合検証しています。公開 API の `observe` から専用の `TraceSession` に操作を渡し、Named Data の候補が利用できれば参照します。
 
-Structured Data 0.19.0 の `data/v1` で直接書き込んだ操作は `observe` を通らず、回数や変更通知に含まれません。次の観測対象の読み取りで版が飛んでいれば `data/v1.read` で最新の値を取得し、履歴にスナップショットを追加します。次の操作が書き込みで直前の版が不明なら変更前の値を省略します。条件判定には Named Functions の `tryCall` を使います。解除時は判定を中断し、そのスクリプトは Named Functions が止めます。
+Structured Data 0.19.0 の `data/v1` で直接書き込んだ操作は `observe` を通らず、回数や変更通知に含まれません。次の観測対象の読み取りで版が飛んでいれば `data/v1.read` で最新の値を取得し、履歴にスナップショットを追加します。次の操作が書き込みで直前の版が不明なら変更前の値を省略します。条件判定には Named Functions の `callResult` を使います。解除時は判定を中断し、そのスクリプトは Named Functions が止めます。
 
 ```ts
 import * as trace from '@kubohiroya/turbowarp-algorithm-trace';
@@ -58,7 +58,7 @@ export function register(scratch: ScratchApi, runtime: Runtime, data: Structured
 }
 ```
 
-独自ホストには [接続口](src/api.ts) に沿って `createObserver(trace, source, limits)` を使えます。VM では Events の `events/v1` と Named Functions の `function-calls/v1` を利用時に取得します。条件の関数には `tryCall` のある Named Functions 0.30.0 以降が必要です。開発 ID と opcode は暫定で、観測とハットの並行実行は VM コンパイラー有効・無効で確認しました。ローカルの Plus Editor で SB3 の再読込後とオフライン HTML で書き込み・比較の回数を確認しました。切り戻し時は観察を破棄して固定版を戻します。
+独自ホストには [接続口](src/api.ts) に沿って `createObserver(trace, source, limits)` を使えます。VM では Events の `events/v1` と Named Functions の `function-calls/v1` を利用時に取得します。条件の関数には `callResult` のある Named Functions 0.30.0 以降が必要です。開発 ID と opcode は暫定で、観測とハットの並行実行は VM コンパイラー有効・無効で確認しました。ローカルの Plus Editor で SB3 の再読込後とオフライン HTML で書き込み・比較の回数を確認しました。切り戻し時は観察を破棄して固定版を戻します。
 
 ## 関連 Issue
 

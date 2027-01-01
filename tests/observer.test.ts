@@ -309,7 +309,7 @@ it('uses the installed event and function ports with the clone that authored the
     bind: vi.fn(() => ({ok: true, value: vi.fn()})),
     tryEmit: vi.fn(() => ({accepted: 1, full: 0, unavailable: 0}))
   };
-  const functions = {tryCall: vi.fn(async () => ({ok: true, value: true}))};
+  const functions = {callResult: vi.fn(async () => ({ok: true, value: true}))};
   const events = {forTarget: vi.fn(() => emitter)};
   const runtime = Object.assign(new EventEmitter(), {
     targets: [original, clone],
@@ -329,7 +329,7 @@ it('uses the installed event and function ports with the clone that authored the
   runtime.emit('BEFORE_EXECUTE');
   await tick();
   expect(events.forTarget).toHaveBeenCalledWith(clone);
-  expect(functions.tryCall).toHaveBeenCalledWith('P', [expect.objectContaining({after: [3]})], 'c', expect.anything());
+  expect(functions.callResult).toHaveBeenCalledWith('P', [expect.objectContaining({after: [3]})], 'c', expect.anything());
   expect(emitter.tryEmit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({cloneId: 'c', after: [3]}));
   runtime.emit('targetWasRemoved', clone);
   expect(dispose).toHaveBeenCalledOnce();
@@ -370,7 +370,7 @@ it('uses public function calls for conditional events, aborts promptly and ignor
   const tryEmit = vi.fn(() => ({accepted: 1, unavailable: 0, full: 0}));
   const emitter = {bind: () => ({ok: true, value: () => {}}), tryEmit};
   const calls = {
-    tryCall: vi.fn((name: string, args: Change[], id: string, {signal}: {signal: AbortSignal}) => {
+    callResult: vi.fn((name: string, args: Change[], id: string, {signal}: {signal: AbortSignal}) => {
       if (name === 'missing') return Promise.resolve({ok: false, code: 'NOT_FOUND'});
       if (name !== 'wait') return Promise.resolve({ok: true, value: id === scope.targetId && args[0]!.after === 4});
       return new Promise(resolve => signal.addEventListener('abort', () => {

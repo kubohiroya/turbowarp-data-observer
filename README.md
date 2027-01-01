@@ -44,7 +44,7 @@ Loading a project also fires `RUNTIME_DISPOSED`, which resets observations and k
 
 Use the Structured Data extension instance already bound to the same VM. Tested with Algorithm Trace 0.2.0, Structured Data 0.19.0 and Named Data 0.10.1. The provider's public `observe` method feeds a private `TraceSession`. The adapter queries Named Data candidates when available.
 
-Structured Data 0.19.0's `data/v1` port supports direct reads and writes. Direct writes bypass `observe` and generate no operation counts or notifications. On the next observed read, a revision gap triggers a fresh snapshot via `data/v1.read`. A subsequent write omits the previous value if its revision was missed. Predicates run through `tryCall` of Named Functions. Unbinding cancels them, and Named Functions stops their scripts.
+Structured Data 0.19.0's `data/v1` port supports direct reads and writes. Direct writes bypass `observe` and generate no operation counts or notifications. On the next observed read, a revision gap triggers a fresh snapshot via `data/v1.read`. A subsequent write omits the previous value if its revision was missed. Predicates run through `callResult` of Named Functions. Unbinding cancels them, and Named Functions stops their scripts.
 
 ```ts
 import * as trace from '@kubohiroya/turbowarp-algorithm-trace';
@@ -58,7 +58,7 @@ export function register(scratch: ScratchApi, runtime: Runtime, data: Structured
 }
 ```
 
-For a custom host use `createObserver(trace, source, limits)` with the [source contract](src/api.ts). The VM adapter discovers the optional Events `events/v1` and Named Functions `function-calls/v1` ports at runtime. Conditions need `tryCall`, in Named Functions 0.30.0 or later. The development ID and block opcodes are provisional. The observer and parallel hats were tested with the VM compiler both enabled and disabled. Write and comparison counts were verified after SB3 reloads and in offline HTML with a local Plus Editor build. Roll back by disposing the observer and restoring the earlier pinned version.
+For a custom host use `createObserver(trace, source, limits)` with the [source contract](src/api.ts). The VM adapter discovers the optional Events `events/v1` and Named Functions `function-calls/v1` ports at runtime. Conditions need `callResult`, in Named Functions 0.30.0 or later. The development ID and block opcodes are provisional. The observer and parallel hats were tested with the VM compiler both enabled and disabled. Write and comparison counts were verified after SB3 reloads and in offline HTML with a local Plus Editor build. Roll back by disposing the observer and restoring the earlier pinned version.
 
 ## Tracking
 
