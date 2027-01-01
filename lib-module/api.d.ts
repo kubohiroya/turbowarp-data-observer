@@ -127,9 +127,4 @@ export interface DataObserver extends Observer<Frame, Change> {
     changeFor?(thread: object): Change | undefined;
     names?(): readonly string[];
 }
-export declare const success: <T>(value: T) => Result<T>;
-export declare const failure: (code: string) => {
-    ok: false;
-    code: string;
-};
-export {};
+export { failure, success } from '@kubohiroya/turbowarp-runtime-adapter/extension';

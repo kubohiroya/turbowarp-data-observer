@@ -1,4 +1,5 @@
-import {invoke} from './function-call.js';
+import {listen, projectBoundaries} from '@kubohiroya/turbowarp-runtime-adapter/extension';
+import {callFunction, originalOf} from '@kubohiroya/turbowarp-runtime-adapter/ports';
 import {failure, type Change, type DataObserver, type Emitter, type Limits,
   type Scope, type Sink, type TraceEngine} from './api.js';
 import {extensionConfig} from './config.js';
@@ -39,7 +40,7 @@ const eventsKey = Symbol.for('@kubohiroya/turbowarp-events/events/v1');
 
 export function scopeFor(target: Target, name: string): Scope {
   return target.isOriginal === false
-    ? {targetId: target.sprite?.clones[0]?.id ?? '', cloneId: target.id, name: name.trim()}
+    ? {targetId: originalOf(target)?.id ?? '', cloneId: target.id, name: name.trim()}
     : {targetId: target.id, name: name.trim()};
 }
 
@@ -100,7 +101,7 @@ export function createScratchObserver(engine: TraceEngine, runtime: Runtime, str
     async evaluate(scope, fn, change, signal) {
       const target = find(scope);
       if (!target) return failure('UNAVAILABLE');
-      const result = await invoke(runtime, fn, [change], target.id, signal);
+      const result = await callFunction(runtime, fn, [change], target.id, {signal});
       return find(scope) === target ? result : failure('CANCELLED');
     },
     changed(change, missed) {
@@ -145,14 +146,10 @@ export function createScratchObserver(engine: TraceEngine, runtime: Runtime, str
     for (const fn of batch) fn();
   }
   function remove(target?: Target) { if (target) api.removeTarget(target.id); }
-  const handlers = [
-    ['PROJECT_STOP_ALL', reset], ['PROJECT_START', reset], ['PROJECT_LOADED', reset],
-    // VM.loadProject also disposes the runtime. Only the owner tears down this adapter.
-    ['BEFORE_EXECUTE', step], ['targetWasRemoved', remove], ['RUNTIME_DISPOSED', reset]
-  ] as const;
-  for (const [event, fn] of handlers) runtime.on(event, fn);
+  // VM.loadProject also disposes the runtime. Only the owner tears down this adapter.
+  const stop = listen(runtime, {...projectBoundaries(reset), BEFORE_EXECUTE: step, targetWasRemoved: remove});
   function dispose() {
-    for (const [event, fn] of handlers) (runtime.off ?? runtime.removeListener)?.call(runtime, event, fn);
+    stop();
     reset();
     api.dispose();
   }

@@ -15,10 +15,6 @@ export declare class DataObserverExtension implements TurboWarpExtension {
     get api(): Provider | undefined;
     private get japanese();
     getInfo(): {
-        id: string;
-        name: string;
-        docsURI: string;
-        blockIconURI: string;
         menus: {
             [k: string]: {
                 acceptReporters: boolean;
@@ -34,12 +30,15 @@ export declare class DataObserverExtension implements TurboWarpExtension {
                 acceptReporters: boolean;
             };
         };
+        id: string;
+        name: string;
+        docsURI: string | undefined;
+        blockIconURI: string | undefined;
         blocks: {
             blockType: string;
             text: string;
-            arguments: {
-                [k: string]: any;
-            };
+            arguments: Record<string, import("@kubohiroya/turbowarp-runtime-adapter/extension").DescribedArgument>;
+            branchCount?: number;
             isEdgeActivated?: boolean;
             opcode: string;
         }[];

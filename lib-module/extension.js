@@ -1,3 +1,4 @@
+import { describeExtension, isJapanese } from '@kubohiroya/turbowarp-runtime-adapter/extension';
 import { extensionConfig } from './config.js';
 import definitions from './block-definitions.json' with { type: 'json' };
 import { failure, success } from './api.js';
@@ -22,27 +23,15 @@ export class DataObserverExtension {
     get api() {
         return typeof this.provider === 'function' ? this.provider() : this.provider;
     }
-    get japanese() { return this.scratch.translate.language?.split('-')[0] === 'ja'; }
+    get japanese() { return isJapanese(this.scratch); }
     getInfo() {
         return {
-            id: extensionConfig.id,
-            name: this.japanese ? 'データ観察' : this.scratch.translate(definitions.extensionName),
-            docsURI: extensionConfig.docsURI,
-            blockIconURI: extensionConfig.blockIconURI,
+            ...describeExtension(this.scratch, extensionConfig, definitions, 'データ観察'),
             menus: Object.fromEntries(Object.entries(definitions.menus).map(([key, menu]) => [
                 key, Array.isArray(menu.items) ? { ...menu, items: menu.items.map(value => ({
                         value, text: this.japanese ? labels[value] : value
                     })) } : menu
-            ])),
-            blocks: definitions.blocks.map(block => ({
-                opcode: block.opcode,
-                ...(block.blockType === 'EVENT' ? { isEdgeActivated: false } : {}),
-                blockType: this.scratch.BlockType[block.blockType] ?? 'event',
-                text: this.japanese ? block.ja : this.scratch.translate(block.text),
-                arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, arg]) => [name, {
-                        ...arg, type: this.scratch.ArgumentType[arg.type]
-                    }]))
-            }))
+            ]))
         };
     }
     hasProvider() { return this.api != null; }
