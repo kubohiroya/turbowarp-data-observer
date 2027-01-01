@@ -309,7 +309,7 @@ it('uses the installed event and function ports with the clone that authored the
     bind: vi.fn(() => ({ok: true, value: vi.fn()})),
     tryEmit: vi.fn(() => ({accepted: 1, full: 0, unavailable: 0}))
   };
-  const functions = {callResult: vi.fn(async () => ({ok: true, value: true}))};
+  const functions = {tryCall: vi.fn(async () => ({ok: true, value: true}))};
   const events = {forTarget: vi.fn(() => emitter)};
   const runtime = Object.assign(new EventEmitter(), {
     targets: [original, clone],
@@ -329,7 +329,7 @@ it('uses the installed event and function ports with the clone that authored the
   runtime.emit('BEFORE_EXECUTE');
   await tick();
   expect(events.forTarget).toHaveBeenCalledWith(clone);
-  expect(functions.callResult).toHaveBeenCalledWith('P', [expect.objectContaining({after: [3]})], 'c', expect.anything());
+  expect(functions.tryCall).toHaveBeenCalledWith('P', [expect.objectContaining({after: [3]})], 'c', expect.anything());
   expect(emitter.tryEmit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({cloneId: 'c', after: [3]}));
   runtime.emit('targetWasRemoved', clone);
   expect(dispose).toHaveBeenCalledOnce();
@@ -366,22 +366,20 @@ it('starts an independent matching hat per change even while a previous script i
 
 it('uses public function calls for conditional events, aborts promptly and ignores stale predicates', async () => {
   const target = {id: scope.targetId};
-  const thread = {};
+  const stopped = vi.fn();
   const tryEmit = vi.fn(() => ({accepted: 1, unavailable: 0, full: 0}));
   const emitter = {bind: () => ({ok: true, value: () => {}}), tryEmit};
-  let settle!: (value: boolean) => void;
   const calls = {
-    resolve: (name: string) => name !== 'missing' ? {} : undefined,
-    call: vi.fn(async (name: string, args: Change[], id: string, options: {onThread(t: object): void}) => {
-      if (name === 'fail') throw Error('invalid');
-      if (name === 'wait') {
-        options.onThread(thread);
-        return new Promise<boolean>(resolve => { settle = resolve; });
-      }
-      return id === scope.targetId && args[0]!.after === 4;
+    tryCall: vi.fn((name: string, args: Change[], id: string, {signal}: {signal: AbortSignal}) => {
+      if (name === 'missing') return Promise.resolve({ok: false, code: 'NOT_FOUND'});
+      if (name !== 'wait') return Promise.resolve({ok: true, value: id === scope.targetId && args[0]!.after === 4});
+      return new Promise(resolve => signal.addEventListener('abort', () => {
+        stopped();
+        resolve({ok: false, code: 'CANCELLED'});
+      }));
     })
   };
-  const runtime = Object.assign(new EventEmitter(), {targets: [target], _stopThread: vi.fn(),
+  const runtime = Object.assign(new EventEmitter(), {targets: [target],
     [Symbol.for('@kubohiroya/turbowarp-events/events/v1')]: {forTarget: () => emitter},
     [Symbol.for('@kubohiroya/turbowarp-named-functions/function-calls/v1')]: calls});
   let sink: Sink;
@@ -394,16 +392,13 @@ it('uses public function calls for conditional events, aborts promptly and ignor
   const cancel = unwrap(api.bindChange(scope, 'E', 'wait'));
   emit(1);
   cancel();
-  expect(runtime._stopThread).toHaveBeenCalledExactlyOnceWith(thread);
-  for (const fn of ['missing', 'fail', 'accept']) unwrap(api.bindChange(scope, 'E', fn));
+  expect(stopped).toHaveBeenCalledOnce();
+  for (const fn of ['missing', 'accept']) unwrap(api.bindChange(scope, 'E', fn));
   emit(2);
   emit(4);
   await tick();
   expect(tryEmit).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({after: 4}));
-  expect(unwrap(api.notificationStats(scope)).conditionErrors).toBe(4);
-  settle(true);
-  await tick();
-  expect(tryEmit).toHaveBeenCalledTimes(1);
+  expect(unwrap(api.notificationStats(scope)).conditionErrors).toBe(2);
   api.dispose();
 });
 

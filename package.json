@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-data-observer",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Observe structured data operations, count changes and inspect their history.",
   "author": {
     "name": "Hiroya Kubo",

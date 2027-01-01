@@ -15,7 +15,6 @@ export type Target = {
 };
 export type Runtime = {
   targets: readonly Target[];
-  _stopThread?(thread: object): void;
   getEditingTarget?(): Target | undefined;
   getThreadExecutionPort?(): {startScript(id: string, target: Target): object} | undefined;
   startHats?(opcode: string, matchFields: {NAME: string}, target: Target): readonly object[];
