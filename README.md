@@ -26,7 +26,7 @@ Start observing A with history, then set A to `[3,2,1]` with Structured Data. Re
 
 ## Build and test
 
-Use Node.js 26 and pnpm 11.28.8. The build produces the standalone extension, its manifest, and the typed ESM entry in `lib-module/`.
+Use Node.js 26 and pnpm 12.31.0. The build produces the standalone extension, its manifest, and the typed ESM entry in `lib-module/`.
 
 ```sh
 pnpm install --frozen-lockfile
