@@ -199,11 +199,11 @@ importers:
         specifier: ^0.10.2
         version: 0.10.2
       '@kubohiroya/turbowarp-named-data':
-        specifier: 0.10.1
+        specifier: ^0.10.1
         version: 0.10.1
       '@kubohiroya/turbowarp-structured-data':
-        specifier: 0.19.0
-        version: 0.19.0(@kubohiroya/turbowarp-named-data@0.10.1)(supports-color@7.2.0)
+        specifier: ^0.19.8
+        version: 0.19.8(@kubohiroya/turbowarp-named-data@0.10.1)(supports-color@7.2.0)
       '@kubohiroya/vite-plugin-turbowarp-extension':
         specifier: ^1.0.2
         version: 1.0.2(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -332,8 +332,8 @@ packages:
     resolution: {integrity: sha512-JEsJ9DapmIuTQ//f0pw8CQl6yIdd0Oq2NFgy99d6UClPNj/siRsxoBvDT5coQd7QFzjgAu/LzIxAlOJOtpDhoA==}
     engines: {node: ^22.18.0 || >=24}
 
-  '@kubohiroya/turbowarp-structured-data@0.19.0':
-    resolution: {integrity: sha512-kQKu1H6PoNtu6Bh0r9CkAnY21lvLxWY435YNpmniRm+1B8KjVv+50GiFJdEQ2GtFsDIdbIpjT9pRLbP91mfiHg==}
+  '@kubohiroya/turbowarp-structured-data@0.19.8':
+    resolution: {integrity: sha512-odQd1PPGvqNsZHOWLGZWBOvPjhyUXsjZNTi5DVbRUeQXvVLLjxhYY7AsnVVXLOKxmmiGchqmbMDD1CKTKRvH7A==}
     engines: {node: '>=24'}
     peerDependencies:
       '@kubohiroya/turbowarp-named-data': ^0.9.1 || ^0.10.0
@@ -1362,11 +1362,12 @@ snapshots:
 
   '@kubohiroya/turbowarp-runtime-adapter@0.8.1': {}
 
-  '@kubohiroya/turbowarp-structured-data@0.19.0(@kubohiroya/turbowarp-named-data@0.10.1)(supports-color@7.2.0)':
+  '@kubohiroya/turbowarp-structured-data@0.19.8(@kubohiroya/turbowarp-named-data@0.10.1)(supports-color@7.2.0)':
     dependencies:
       '@kubohiroya/turbowarp-document-data': 0.10.3(@kubohiroya/turbowarp-named-data@0.10.1)(supports-color@7.2.0)
       '@kubohiroya/turbowarp-named-data': 0.10.1
       '@kubohiroya/turbowarp-named-functions': 0.28.2
+      '@kubohiroya/turbowarp-runtime-adapter': 0.8.1
       '@kubohiroya/turbowarp-yaml-json': 0.14.0
     transitivePeerDependencies:
       - supports-color
